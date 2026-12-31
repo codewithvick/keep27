@@ -1,0 +1,100 @@
+@import "tailwindcss";
+
+:root {
+  --canvas: #fafafa;
+  --surface: #ffffff;
+  --ink: #111111;
+  --ink-secondary: #525252;
+  --ink-muted: #737373;
+  --hairline: rgba(229, 229, 229, 0.78);
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+html {
+  background-color: var(--canvas);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  color-scheme: light;
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  min-height: 100dvh;
+  overscroll-behavior-y: none;
+}
+
+/* Editorial card surface */
+.k27-card {
+  background-color: #ffffff;
+  border: 1px solid rgba(228, 228, 231, 0.8);
+  box-shadow:
+    0 1px 1px rgba(17, 17, 17, 0.025),
+    0 6px 20px -10px rgba(17, 17, 17, 0.06);
+}
+
+/* Subtle editorial dot pattern for hero & recap flip cards */
+.k27-dot-grid {
+  background-image: radial-gradient(rgba(17, 17, 17, 0.075) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.k27-dot-grid-dark {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.11) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+/* 3D Flip card helpers */
+.k27-perspective {
+  perspective: 1200px;
+}
+
+.k27-preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.k27-backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+::selection {
+  background-color: #111111;
+  color: #fafafa;
+}
+
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(17, 17, 17, 0.14);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(17, 17, 17, 0.28);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

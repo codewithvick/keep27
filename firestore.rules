@@ -1,0 +1,372 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // This security rules file assumes strict per-user ownership with no
+    // public or cross-user read/write access. All data is scoped under
+    // /users/{userId} where userId == request.auth.uid.
+    //
+    // Collection: users
+    // Document ID: {userId} (Firebase Auth UID)
+    // Fields:
+    //   - name: string (required, 1..80 chars)
+    //   - email: string | null (optional, <= 200 chars, valid email or empty string)
+    //   - avatarSeed: string (required, 1..80 chars)
+    //   - customTags: list (required, <= 30 items)
+    //   - installBannerDismissed: bool (required)
+    //   - seeded: bool (required)
+    //   - createdAt: timestamp (optional, immutable once set; must equal request.time on create)
+    //   - updatedAt: timestamp | string (optional, ISO 8601 string <= 64 chars or timestamp)
+    //
+    // Collection: users/{userId}/entries
+    // Document ID: {entryId} (matches field `id`)
+    // Fields:
+    //   - id: string (required, 1..128 chars, must equal entryId, immutable)
+    //   - dateKey: string (required, YYYY-MM-DD, immutable)
+    //   - prompt: string (required, <= 300 chars)
+    //   - reflection: string (required, <= 20000 chars)
+    //   - wins: list (required, <= 100 items)
+    //   - tags: list (required, <= 20 items)
+    //   - mood: string | null (optional, in ['calm', 'focused', 'energized', 'reflective', 'tired'])
+    //   - energy: int | null (optional, 1..3)
+    //   - voiceNoteIds: list (required, <= 30 items)
+    //   - updatedAt: string | timestamp (required, ISO 8601 string <= 64 chars or timestamp)
+    //   - isSample: bool (optional)
+    //
+    // Collection: users/{userId}/goals
+    // Document ID: {goalId} (matches field `id`)
+    // Fields:
+    //   - id: string (required, 1..128 chars, must equal goalId, immutable)
+    //   - title: string (required, 1..200 chars)
+    //   - note: string | null (optional, <= 500 chars)
+    //   - category: string (required, in ['daily', 'weekly', 'milestone'])
+    //   - frequency: string (required, in ['daily', 'weekly', 'once'])
+    //   - targetCount: int (required, 1..10000)
+    //   - currentCount: int (required, 0..10000)
+    //   - completedDates: list (required, <= 500 items)
+    //   - deadline: string | null (optional, <= 64 chars, YYYY-MM-DD, ISO 8601, or empty string)
+    //   - tag: string | null (optional, <= 60 chars)
+    //   - status: string (required, in ['active', 'completed', 'archived'])
+    //   - createdAt: string | timestamp (required, ISO 8601 string <= 64 chars or timestamp, immutable)
+    //   - completedAt: string | timestamp | null (optional, ISO 8601 string <= 64 chars or timestamp)
+    //   - isSample: bool (optional)
+    //
+    // Collection: users/{userId}/voiceNotes
+    // Document ID: {voiceNoteId} (matches field `id`)
+    // Fields:
+    //   - id: string (required, 1..128 chars, must equal voiceNoteId, immutable)
+    //   - dateKey: string (required, YYYY-MM-DD, immutable)
+    //   - title: string (required, 1..200 chars)
+    //   - durationSec: number (required, 0..7200)
+    //   - mimeType: string (required, 1..100 chars, audio/* or application/octet-stream)
+    //   - createdAt: string | timestamp (required, ISO 8601 string <= 64 chars or timestamp, immutable)
+    //   - transcript: string | null (optional, <= 20000 chars)
+    //   - waveform: list (required, <= 128 items)
+    //   - storagePath: string | null (optional, <= 300 chars, scoped to users/{userId}/audio/{id}, immutable once set)
+    //   - downloadUrl: string | null (optional, <= 2000 chars, http(s) URL)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalNullableString(data, field, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidList(val, maxSize) {
+      return val is list && val.size() <= maxSize;
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 200 &&
+        email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() <= 2000 &&
+        (url.matches('^https://.*') || url.matches('^http://.*'));
+    }
+
+    function isValidDateKey(val) {
+      return val is string &&
+        val.matches('^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
+    }
+
+    function isValidIsoDateString(val) {
+      return val is string &&
+        val.size() <= 64 &&
+        val.matches('^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})$');
+    }
+
+    function isValidTimestampOrDateString(val) {
+      return val is timestamp || isValidIsoDateString(val);
+    }
+
+    function isScopedAudioPathSegments(parts, userId) {
+      return parts.size() == 4 &&
+        parts[0] == 'users' &&
+        parts[1] == userId &&
+        parts[2] == 'audio' &&
+        parts[3].matches('^[A-Za-z0-9_-]+$');
+    }
+
+    function isScopedAudioPath(path, userId) {
+      return path is string &&
+        path.size() <= 300 &&
+        isScopedAudioPathSegments(path.split('/'), userId);
+    }
+
+    function isImmutableUserCreatedAt() {
+      return !('createdAt' in resource.data)
+        ? (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time)
+        : ('createdAt' in request.resource.data && request.resource.data.createdAt == resource.data.createdAt);
+    }
+
+    function isImmutableOptionalField(field) {
+      return !(field in resource.data) ||
+        resource.data[field] == null ||
+        (field in request.resource.data && request.resource.data[field] == resource.data[field]);
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in both create and update rules)
+    // ===============================================================
+
+    function isValidUserProfile(data) {
+      return hasOnlyAllowedFields(data, [
+          'name',
+          'email',
+          'avatarSeed',
+          'customTags',
+          'installBannerDismissed',
+          'seeded',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'name',
+          'avatarSeed',
+          'customTags',
+          'installBannerDismissed',
+          'seeded'
+        ]) &&
+        isValidString(data.name, 1, 80) &&
+        (!('email' in data) || data.email == null || data.email == '' || isValidEmail(data.email)) &&
+        isValidString(data.avatarSeed, 1, 80) &&
+        isValidList(data.customTags, 30) &&
+        data.installBannerDismissed is bool &&
+        data.seeded is bool &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || isValidTimestampOrDateString(data.updatedAt));
+    }
+
+    function isValidJournalEntry(data, entryId) {
+      return hasOnlyAllowedFields(data, [
+          'id',
+          'dateKey',
+          'prompt',
+          'reflection',
+          'wins',
+          'tags',
+          'mood',
+          'energy',
+          'voiceNoteIds',
+          'updatedAt',
+          'isSample'
+        ]) &&
+        hasRequiredFields(data, [
+          'id',
+          'dateKey',
+          'prompt',
+          'reflection',
+          'wins',
+          'tags',
+          'voiceNoteIds',
+          'updatedAt'
+        ]) &&
+        isValidString(data.id, 1, 128) &&
+        data.id == entryId &&
+        isValidDateKey(data.dateKey) &&
+        isValidString(data.prompt, 0, 300) &&
+        isValidString(data.reflection, 0, 20000) &&
+        isValidList(data.wins, 100) &&
+        isValidList(data.tags, 20) &&
+        (!('mood' in data) || data.mood == null || (data.mood is string && data.mood in ['calm', 'focused', 'energized', 'reflective', 'tired'])) &&
+        (!('energy' in data) || data.energy == null || (data.energy is int && data.energy >= 1 && data.energy <= 3)) &&
+        isValidList(data.voiceNoteIds, 30) &&
+        isValidTimestampOrDateString(data.updatedAt) &&
+        (!('isSample' in data) || data.isSample is bool);
+    }
+
+    function isValidGoal(data, goalId) {
+      return hasOnlyAllowedFields(data, [
+          'id',
+          'title',
+          'note',
+          'category',
+          'frequency',
+          'targetCount',
+          'currentCount',
+          'completedDates',
+          'deadline',
+          'tag',
+          'status',
+          'createdAt',
+          'completedAt',
+          'isSample'
+        ]) &&
+        hasRequiredFields(data, [
+          'id',
+          'title',
+          'category',
+          'frequency',
+          'targetCount',
+          'currentCount',
+          'completedDates',
+          'status',
+          'createdAt'
+        ]) &&
+        isValidString(data.id, 1, 128) &&
+        data.id == goalId &&
+        isValidString(data.title, 1, 200) &&
+        isValidOptionalNullableString(data, 'note', 500) &&
+        data.category is string && data.category in ['daily', 'weekly', 'milestone'] &&
+        data.frequency is string && data.frequency in ['daily', 'weekly', 'once'] &&
+        data.targetCount is int && data.targetCount >= 1 && data.targetCount <= 10000 &&
+        data.currentCount is int && data.currentCount >= 0 && data.currentCount <= 10000 &&
+        isValidList(data.completedDates, 500) &&
+        (!('deadline' in data) || data.deadline == null || data.deadline == '' || isValidDateKey(data.deadline) || isValidIsoDateString(data.deadline)) &&
+        isValidOptionalNullableString(data, 'tag', 60) &&
+        data.status is string && data.status in ['active', 'completed', 'archived'] &&
+        isValidTimestampOrDateString(data.createdAt) &&
+        (!('completedAt' in data) || data.completedAt == null || isValidTimestampOrDateString(data.completedAt)) &&
+        (!('isSample' in data) || data.isSample is bool);
+    }
+
+    function isValidVoiceNote(data, userId, voiceNoteId) {
+      return hasOnlyAllowedFields(data, [
+          'id',
+          'dateKey',
+          'title',
+          'durationSec',
+          'mimeType',
+          'createdAt',
+          'transcript',
+          'waveform',
+          'storagePath',
+          'downloadUrl'
+        ]) &&
+        hasRequiredFields(data, [
+          'id',
+          'dateKey',
+          'title',
+          'durationSec',
+          'mimeType',
+          'createdAt',
+          'waveform'
+        ]) &&
+        isValidString(data.id, 1, 128) &&
+        data.id == voiceNoteId &&
+        isValidDateKey(data.dateKey) &&
+        isValidString(data.title, 1, 200) &&
+        data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 7200 &&
+        isValidString(data.mimeType, 1, 100) &&
+        (data.mimeType.matches('^audio/[a-zA-Z0-9.+-]+(;.*)?$') || data.mimeType == 'application/octet-stream') &&
+        isValidTimestampOrDateString(data.createdAt) &&
+        isValidOptionalNullableString(data, 'transcript', 20000) &&
+        isValidList(data.waveform, 128) &&
+        (!('storagePath' in data) || data.storagePath == null || isScopedAudioPath(data.storagePath, userId)) &&
+        (!('downloadUrl' in data) || data.downloadUrl == null || isValidUrl(data.downloadUrl));
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      // Strictly owner-only read/write (profile contains private PII such as email)
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidUserProfile(request.resource.data) &&
+        (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time);
+      allow update: if isOwner(userId) &&
+        isValidUserProfile(request.resource.data) &&
+        isImmutableUserCreatedAt();
+      allow delete: if isOwner(userId);
+
+      // Daily journal entries
+      match /entries/{entryId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidJournalEntry(request.resource.data, entryId);
+        allow update: if isOwner(userId) &&
+          isValidJournalEntry(request.resource.data, entryId) &&
+          areImmutableFieldsUnchanged(['id', 'dateKey']);
+        allow delete: if isOwner(userId);
+      }
+
+      // User goals
+      match /goals/{goalId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidGoal(request.resource.data, goalId);
+        allow update: if isOwner(userId) &&
+          isValidGoal(request.resource.data, goalId) &&
+          areImmutableFieldsUnchanged(['id', 'createdAt']);
+        allow delete: if isOwner(userId);
+      }
+
+      // Voice journal note metadata
+      match /voiceNotes/{voiceNoteId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidVoiceNote(request.resource.data, userId, voiceNoteId);
+        allow update: if isOwner(userId) &&
+          isValidVoiceNote(request.resource.data, userId, voiceNoteId) &&
+          areImmutableFieldsUnchanged(['id', 'dateKey', 'createdAt']) &&
+          isImmutableOptionalField('storagePath');
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
