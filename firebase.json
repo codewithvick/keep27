@@ -1,4 +1,18 @@
 {
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "keep27",
+        "supportEmail": "kingsleyv350@gmail.com",
+        "authorizedRedirectUris": [
+          "https://keep27-journal-app.firebaseapp.com/__/auth/handler",
+          "https://keep27.vercel.app",
+          "http://localhost:3000"
+        ]
+      }
+    }
+  },
   "firestore": {
     "rules": "firestore.rules"
   },
