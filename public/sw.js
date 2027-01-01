@@ -1,4 +1,4 @@
-const CACHE_VERSION = "keep27-v2";
+const CACHE_VERSION = "keep27-v3";
 const CORE_ASSETS = [
   "/",
   "/app",
