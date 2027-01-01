@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Plus, RefreshCw, X } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
+import { ConfirmModal } from "./ConfirmModal";
 import { SpringButton } from "@/components/ui/SpringButton";
 import type { JournalEntry, WinItem } from "@/lib/types";
 import { REFLECTION_PROMPTS, cn, createId, getPromptForDate, toDateKey } from "@/lib/utils";
@@ -40,6 +41,7 @@ export function JournalSheet({
   const [newWinText, setNewWinText] = useState("");
   const [customTagInput, setCustomTagInput] = useState("");
   const [showCustomTag, setShowCustomTag] = useState(false);
+  const [winToDelete, setWinToDelete] = useState<WinItem | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -206,8 +208,8 @@ export function JournalSheet({
                   <button
                     type="button"
                     aria-label="Remove achievement"
-                    onClick={() => setWins((prev) => prev.filter((item) => item.id !== w.id))}
-                    className="shrink-0 rounded-md p-1 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
+                    onClick={() => setWinToDelete(w)}
+                    className="shrink-0 cursor-pointer rounded-md p-1 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
                   >
                     <X className="h-3.5 w-3.5" strokeWidth={1.5} />
                   </button>
@@ -285,6 +287,19 @@ export function JournalSheet({
           <SpringButton type="submit">Save entry</SpringButton>
         </div>
       </form>
+
+      <ConfirmModal
+        open={Boolean(winToDelete)}
+        title="Remove this achievement?"
+        description={`"${winToDelete?.text ?? ""}" will be removed from this journal entry.`}
+        confirmLabel="Remove"
+        onCancel={() => setWinToDelete(null)}
+        onConfirm={() => {
+          if (!winToDelete) return;
+          setWins((prev) => prev.filter((item) => item.id !== winToDelete.id));
+          setWinToDelete(null);
+        }}
+      />
     </BottomSheet>
   );
 }

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { AlertCircle, Check, Mic, Pause, Play, RotateCcw, Square } from "lucide-react";
 import { SpringButton } from "@/components/ui/SpringButton";
+import { ensureUniversalAudioBlob } from "@/lib/audioFormat";
 import { formatDuration } from "@/lib/utils";
 
 interface SpeechRecognitionEventLike {
@@ -39,11 +40,13 @@ interface VoiceRecorderProps {
 }
 
 function pickSupportedMimeType(): string {
-  if (typeof MediaRecorder === "undefined") return "audio/webm";
+  if (typeof MediaRecorder === "undefined") return "audio/mp4";
+  // Prefer MP4/AAC first for universal iOS Safari + Android + Desktop playback
   const candidates = [
+    "audio/mp4;codecs=mp4a.40.2",
+    "audio/mp4",
     "audio/webm;codecs=opus",
     "audio/webm",
-    "audio/mp4",
     "audio/ogg;codecs=opus",
   ];
   for (const mime of candidates) {
@@ -329,12 +332,13 @@ export function VoiceRecorder({ dateKey, onSave, onCancel }: VoiceRecorderProps)
         hour: "numeric",
         minute: "2-digit",
       });
+      const prepared = await ensureUniversalAudioBlob(recordedBlob, recordedMime);
       await onSave({
         dateKey,
         title: title.trim() || `Voice reflection · ${nowLabel}`,
         durationSec: Math.max(1, elapsedSec),
-        mimeType: recordedMime,
-        blob: recordedBlob,
+        mimeType: prepared.mimeType,
+        blob: prepared.blob,
         transcript: transcript.trim() || undefined,
         waveform: downsampleWaveform(recordedLevelsRef.current, 32),
       });

@@ -66,6 +66,7 @@ export function TodayView({
   const { showToast } = useToast();
 
   const [winText, setWinText] = useState("");
+  const [winToDelete, setWinToDelete] = useState<{ id: string; text: string } | null>(null);
   const [voiceToDelete, setVoiceToDelete] = useState<VoiceNote | null>(null);
   const localInputRef = useRef<HTMLInputElement | null>(null);
   const inputRef = winInputRef ?? localInputRef;
@@ -312,10 +313,7 @@ export function TodayView({
                   </div>
                   <button
                     type="button"
-                    onClick={() => {
-                      deleteWin(todayKey, win.id);
-                      showToast("Win removed", "default");
-                    }}
+                    onClick={() => setWinToDelete({ id: win.id, text: win.text })}
                     aria-label="Remove win"
                     className="shrink-0 cursor-pointer rounded-lg p-1 text-neutral-300 opacity-75 transition-colors hover:bg-neutral-100 hover:text-neutral-600 group-hover:opacity-100"
                   >
@@ -431,6 +429,20 @@ export function TodayView({
           }}
         />
       </section>
+
+      <ConfirmModal
+        open={Boolean(winToDelete)}
+        title="Delete this win?"
+        description={`"${winToDelete?.text ?? ""}" will be removed from today's wins.`}
+        confirmLabel="Delete win"
+        onCancel={() => setWinToDelete(null)}
+        onConfirm={() => {
+          if (!winToDelete) return;
+          deleteWin(todayKey, winToDelete.id);
+          setWinToDelete(null);
+          showToast("Win removed", "default");
+        }}
+      />
 
       <ConfirmModal
         open={Boolean(voiceToDelete)}

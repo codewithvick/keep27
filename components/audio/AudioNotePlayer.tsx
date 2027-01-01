@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Loader2, Pause, Play, RefreshCw, Trash2 } from "lucide-react";
+import { AlertCircle, Loader2, Pause, Play, RefreshCw, Trash2 } from "lucide-react";
 import { transcribeAudioBlob, type TranscribeProgress } from "@/lib/transcribe";
 import type { VoiceNote } from "@/lib/types";
 import { cn, formatDuration, formatTime } from "@/lib/utils";
@@ -16,8 +16,8 @@ interface AudioNotePlayerProps {
 }
 
 /**
- * Custom minimalist audio player with Telegram-style A→ open-source Whisper
- * voice transcription (runs privately in-browser) and Read Aloud playback.
+ * Cross-device minimalist audio player (iOS Safari, Android, Desktop safe)
+ * with Telegram-style A→ TinyASR voice transcription.
  */
 export function AudioNotePlayer({
   note,
@@ -29,6 +29,7 @@ export function AudioNotePlayer({
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [playError, setPlayError] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(note.durationSec);
   const [showTranscript, setShowTranscript] = useState(Boolean(note.transcript));
@@ -39,12 +40,30 @@ export function AudioNotePlayer({
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const blobRef = useRef<Blob | null>(null);
+  const urlRef = useRef<string | null>(null);
 
+  // Preload audio blob in the background so tapping Play on mobile Safari fires synchronously inside the tap gesture
   useEffect(() => {
+    let cancelled = false;
+    getBlob(note.id)
+      .then((blob) => {
+        if (cancelled || !blob) return;
+        blobRef.current = blob;
+        const url = URL.createObjectURL(blob);
+        if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+        urlRef.current = url;
+        setAudioUrl(url);
+      })
+      .catch(() => {});
+
     return () => {
-      if (audioUrl) URL.revokeObjectURL(audioUrl);
+      cancelled = true;
+      if (urlRef.current) {
+        URL.revokeObjectURL(urlRef.current);
+        urlRef.current = null;
+      }
     };
-  }, [audioUrl]);
+  }, [note.id, note.storagePath, getBlob]);
 
   const loadBlob = async (): Promise<Blob | null> => {
     if (blobRef.current) return blobRef.current;
@@ -54,33 +73,51 @@ export function AudioNotePlayer({
   };
 
   const ensureLoadedAndPlay = async () => {
-    if (!audioUrl) {
-      setLoading(true);
-      const blob = await loadBlob();
-      setLoading(false);
-      if (!blob) return;
-      const url = URL.createObjectURL(blob);
-      setAudioUrl(url);
-      window.setTimeout(() => {
-        const el = audioRef.current;
-        if (!el) return;
-        void el.play().then(() => setPlaying(true)).catch(() => {});
-      }, 40);
-      return;
-    }
-
+    setPlayError(null);
     const el = audioRef.current;
     if (!el) return;
+
     if (playing) {
       el.pause();
       setPlaying(false);
-    } else {
-      void el.play().then(() => setPlaying(true)).catch(() => {});
+      return;
+    }
+
+    if (audioUrl) {
+      try {
+        await el.play();
+        setPlaying(true);
+      } catch {
+        setPlayError("This browser couldn't play this older clip format. Try recording a new note.");
+      }
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const blob = await loadBlob();
+      if (!blob) {
+        setPlayError(
+          "Audio hasn't finished syncing from the device where you recorded it. Open keep27 there once to sync it."
+        );
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+      urlRef.current = url;
+      setAudioUrl(url);
+      el.src = url;
+      el.load();
+      await el.play();
+      setPlaying(true);
+    } catch {
+      setPlayError("Tap play once more to start playback.");
+    } finally {
+      setLoading(false);
     }
   };
 
   const handleTranscribe = async (forceRerun: boolean = false) => {
-    // If already transcribed and not forcing re-run, just toggle visibility like Telegram A→
     if (note.transcript && !forceRerun) {
       setShowTranscript((s) => !s);
       return;
@@ -94,7 +131,9 @@ export function AudioNotePlayer({
     try {
       const blob = await loadBlob();
       if (!blob) {
-        throw new Error("Audio file isn't available yet. Try playing it once first.");
+        throw new Error(
+          "Audio hasn't synced from the original device yet. Open keep27 there once to upload it."
+        );
       }
       const text = await transcribeAudioBlob(blob, (p) => setProgress(p));
       onSaveTranscript?.(note.id, text);
@@ -130,34 +169,42 @@ export function AudioNotePlayer({
         compact ? "p-3" : "p-3.5"
       )}
     >
-      {audioUrl && (
-        <audio
-          ref={audioRef}
-          src={audioUrl}
-          preload="metadata"
-          onLoadedMetadata={(e) => {
-            const d = e.currentTarget.duration;
-            if (Number.isFinite(d) && d > 0) setDuration(d);
-          }}
-          onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-          onEnded={() => {
-            setPlaying(false);
-            setCurrentTime(0);
-          }}
-          className="hidden"
-        />
-      )}
+      {/* Keep audio element mounted at all times so mobile Safari preserves the user tap gesture */}
+      <audio
+        ref={audioRef}
+        src={audioUrl ?? undefined}
+        playsInline
+        preload="metadata"
+        onLoadedMetadata={(e) => {
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d) && d > 0) setDuration(d);
+        }}
+        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+        onEnded={() => {
+          setPlaying(false);
+          setCurrentTime(0);
+        }}
+        onError={() => {
+          setPlaying(false);
+          if (audioUrl) {
+            setPlayError("This older recording format isn't supported on this device.");
+          }
+        }}
+        className="hidden"
+      />
 
       <div className="flex items-center gap-3">
         <motion.button
           type="button"
           whileTap={{ scale: 0.92 }}
-          onClick={ensureLoadedAndPlay}
+          onClick={() => void ensureLoadedAndPlay()}
           disabled={loading}
           aria-label={playing ? `Pause ${note.title}` : `Play ${note.title}`}
           className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#111111] text-[#FAFAFA] transition-colors hover:bg-neutral-800 disabled:opacity-50"
         >
-          {playing ? (
+          {loading ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.8} />
+          ) : playing ? (
             <Pause className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
           ) : (
             <Play className="ml-0.5 h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
@@ -176,7 +223,6 @@ export function AudioNotePlayer({
             </span>
           </div>
 
-          {/* Interactive minimalist waveform scrub bar */}
           <div
             className="mt-2 flex h-6 items-center gap-[2.5px]"
             role="group"
@@ -242,9 +288,19 @@ export function AudioNotePlayer({
         </div>
       </div>
 
+      {playError && (
+        <div className="mt-2 flex items-start gap-1.5 rounded-xl border border-amber-200/80 bg-amber-50/70 px-2.5 py-2 text-[11.5px] leading-snug text-amber-800">
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.6} />
+          <span>{playError}</span>
+        </div>
+      )}
+
       {!compact && (
         <div className="mt-1.5 flex items-center justify-between text-[11px] text-neutral-400">
-          <span>Recorded · {formatTime(note.createdAt)}</span>
+          <span>
+            Recorded · {formatTime(note.createdAt)}
+            {note.storagePath ? "" : " · Waiting to sync"}
+          </span>
           {!note.transcript && !transcribing && (
             <button
               type="button"
@@ -257,7 +313,6 @@ export function AudioNotePlayer({
         </div>
       )}
 
-      {/* Live transcription progress / result drawer (Telegram-style smooth expand) */}
       <AnimatePresence initial={false}>
         {(transcribing || transcribeError || (showTranscript && note.transcript)) && (
           <motion.div
@@ -273,7 +328,7 @@ export function AudioNotePlayer({
                   <div className="flex items-center justify-between text-[11.5px] text-neutral-500">
                     <span className="inline-flex items-center gap-1.5">
                       <Loader2 className="h-3 w-3 animate-spin text-[#111111]" strokeWidth={1.8} />
-                      {progress?.label || "Preparing open-source voice model..."}
+                      {progress?.label || "Preparing TinyASR..."}
                     </span>
                     {progress?.percent !== undefined && (
                       <span className="tabular-nums font-medium text-[#111111]">

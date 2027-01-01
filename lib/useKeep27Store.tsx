@@ -4,6 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { createSampleState } from "./sampleData";
 import { storageRepository as localRepository } from "./storage";
 import { FirestoreKeep27Repository } from "./firestoreRepository";
+import { ensureUniversalAudioBlob } from "./audioFormat";
 import { useAuth } from "./useAuth";
 import type {
   EnergyLevel,
@@ -252,6 +253,49 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
       }
     };
   }, [state, hydrated, configured, user]);
+
+  // Auto-sync any voice notes recorded locally before cloud upload succeeded (converts to universal WAV/MP4)
+  const syncingVoiceIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!hydrated || !user) return;
+    const unsynced = state.voiceNotes.filter(
+      (vn) => !vn.storagePath && !syncingVoiceIdsRef.current.has(vn.id)
+    );
+    if (unsynced.length === 0) return;
+
+    unsynced.forEach((vn) => {
+      syncingVoiceIdsRef.current.add(vn.id);
+      void (async () => {
+        try {
+          const localBlob = await localRepository.getAudioBlob(vn.id);
+          if (!localBlob) return;
+          const prepared = await ensureUniversalAudioBlob(localBlob, vn.mimeType);
+          const uploaded = await repoRef.current.saveAudioBlob(
+            vn.id,
+            prepared.blob,
+            prepared.mimeType
+          );
+          if (uploaded.storagePath) {
+            setState((prev) => ({
+              ...prev,
+              voiceNotes: prev.voiceNotes.map((item) =>
+                item.id === vn.id
+                  ? {
+                      ...item,
+                      mimeType: prepared.mimeType,
+                      storagePath: uploaded.storagePath,
+                      downloadUrl: uploaded.downloadUrl,
+                    }
+                  : item
+              ),
+            }));
+          }
+        } catch {
+          syncingVoiceIdsRef.current.delete(vn.id);
+        }
+      })();
+    });
+  }, [hydrated, user, state.voiceNotes]);
 
   // Daily reminder & Birthday browser notification scheduler
   useEffect(() => {

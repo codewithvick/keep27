@@ -46,7 +46,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid voice note ID" }, { status: 400 });
   }
 
-  const contentType = req.headers.get("content-type") || "audio/webm";
+  const rawContentType = req.headers.get("content-type") || "audio/wav";
+  const contentType = rawContentType.split(";")[0].trim().toLowerCase();
   if (!contentType.startsWith("audio/") && contentType !== "application/octet-stream") {
     return NextResponse.json({ error: "Unsupported audio format" }, { status: 415 });
   }
