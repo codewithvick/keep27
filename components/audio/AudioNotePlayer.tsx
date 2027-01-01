@@ -2,8 +2,8 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Loader2, Pause, Play, RefreshCw, Trash2, Volume2, VolumeX } from "lucide-react";
-import { speakText, stopSpeaking, transcribeAudioBlob, type TranscribeProgress } from "@/lib/transcribe";
+import { Loader2, Pause, Play, RefreshCw, Trash2 } from "lucide-react";
+import { transcribeAudioBlob, type TranscribeProgress } from "@/lib/transcribe";
 import type { VoiceNote } from "@/lib/types";
 import { cn, formatDuration, formatTime } from "@/lib/utils";
 
@@ -36,7 +36,6 @@ export function AudioNotePlayer({
   const [transcribing, setTranscribing] = useState(false);
   const [progress, setProgress] = useState<TranscribeProgress | null>(null);
   const [transcribeError, setTranscribeError] = useState<string | null>(null);
-  const [speaking, setSpeaking] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const blobRef = useRef<Blob | null>(null);
@@ -44,9 +43,8 @@ export function AudioNotePlayer({
   useEffect(() => {
     return () => {
       if (audioUrl) URL.revokeObjectURL(audioUrl);
-      if (speaking) stopSpeaking();
     };
-  }, [audioUrl, speaking]);
+  }, [audioUrl]);
 
   const loadBlob = async (): Promise<Blob | null> => {
     if (blobRef.current) return blobRef.current;
@@ -109,17 +107,6 @@ export function AudioNotePlayer({
       setTranscribing(false);
       setProgress(null);
     }
-  };
-
-  const handleSpeakTranscript = () => {
-    if (!note.transcript) return;
-    if (speaking) {
-      stopSpeaking();
-      setSpeaking(false);
-      return;
-    }
-    const ok = speakText(note.transcript, () => setSpeaking(false));
-    if (ok) setSpeaking(true);
   };
 
   const handleScrub = (index: number) => {
@@ -314,25 +301,7 @@ export function AudioNotePlayer({
                   <p className="text-[13px] leading-relaxed text-neutral-700">
                     {note.transcript}
                   </p>
-                  <div className="flex items-center justify-between text-[11px] text-neutral-400">
-                    <button
-                      type="button"
-                      onClick={handleSpeakTranscript}
-                      className="inline-flex cursor-pointer items-center gap-1 font-medium text-neutral-500 hover:text-[#111111]"
-                    >
-                      {speaking ? (
-                        <>
-                          <VolumeX className="h-3 w-3" strokeWidth={1.6} />
-                          Stop reading
-                        </>
-                      ) : (
-                        <>
-                          <Volume2 className="h-3 w-3" strokeWidth={1.6} />
-                          Read aloud
-                        </>
-                      )}
-                    </button>
-
+                  <div className="flex items-center justify-end text-[11px] text-neutral-400">
                     <button
                       type="button"
                       onClick={() => void handleTranscribe(true)}
