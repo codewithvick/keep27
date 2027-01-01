@@ -20,11 +20,12 @@ interface CustomDropdownProps<T extends string = string> {
   variant?: "field" | "pill";
   align?: "left" | "right";
   className?: string;
+  buttonClassName?: string;
 }
 
 /**
  * Custom hairline animated dropdown replacing native <select>.
- * Fully keyboard accessible (ArrowUp, ArrowDown, Enter, Escape).
+ * Auto-flips upward near viewport edges and handles touch + keyboard smoothly.
  */
 export function CustomDropdown<T extends string = string>({
   value,
@@ -35,26 +36,45 @@ export function CustomDropdown<T extends string = string>({
   variant = "field",
   align = "left",
   className,
+  buttonClassName,
 }: CustomDropdownProps<T>) {
   const [open, setOpen] = useState(false);
+  const [openUp, setOpenUp] = useState(false);
   const [activeIndex, setActiveIndex] = useState<number>(() =>
     Math.max(0, options.findIndex((o) => o.value === value))
   );
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const listId = useId();
 
   const selected = options.find((o) => o.value === value);
 
+  const computeDirection = () => {
+    if (!triggerRef.current || typeof window === "undefined") return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    setOpenUp(spaceBelow < 220 && spaceAbove > spaceBelow);
+  };
+
   useEffect(() => {
     if (!open) return;
-    const onPointerDown = (e: MouseEvent) => {
+    const onPointerDown = (e: Event) => {
       if (!containerRef.current?.contains(e.target as Node)) {
         setOpen(false);
       }
     };
-    document.addEventListener("mousedown", onPointerDown);
-    return () => document.removeEventListener("mousedown", onPointerDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [open]);
+
+  const toggleOpen = () => {
+    if (!open) {
+      computeDirection();
+      setActiveIndex(Math.max(0, options.findIndex((o) => o.value === value)));
+    }
+    setOpen((o) => !o);
+  };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
@@ -64,6 +84,7 @@ export function CustomDropdown<T extends string = string>({
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       if (!open) {
+        computeDirection();
         setActiveIndex(Math.max(0, options.findIndex((o) => o.value === value)));
         setOpen(true);
       } else if (options[activeIndex]) {
@@ -75,6 +96,7 @@ export function CustomDropdown<T extends string = string>({
     if (e.key === "ArrowDown") {
       e.preventDefault();
       if (!open) {
+        computeDirection();
         setOpen(true);
       } else {
         setActiveIndex((prev) => (prev + 1) % options.length);
@@ -84,6 +106,7 @@ export function CustomDropdown<T extends string = string>({
     if (e.key === "ArrowUp") {
       e.preventDefault();
       if (!open) {
+        computeDirection();
         setOpen(true);
       } else {
         setActiveIndex((prev) => (prev - 1 + options.length) % options.length);
@@ -99,25 +122,26 @@ export function CustomDropdown<T extends string = string>({
         </span>
       )}
       <motion.button
+        ref={triggerRef}
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}
-        onClick={() => {
-          setActiveIndex(Math.max(0, options.findIndex((o) => o.value === value)));
-          setOpen((o) => !o);
-        }}
+        onClick={toggleOpen}
         onKeyDown={handleKeyDown}
         whileTap={{ scale: 0.985 }}
         transition={{ type: "spring", stiffness: 520, damping: 32 }}
         className={cn(
-          "inline-flex items-center justify-between gap-2 border border-neutral-200/70 bg-white text-[#111111] transition-colors hover:border-neutral-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/15",
+          "inline-flex cursor-pointer items-center justify-between gap-1.5 border border-neutral-200/80 bg-white text-[#111111] transition-colors hover:border-neutral-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/15",
           variant === "pill"
             ? "h-8 rounded-full px-3 text-[12.5px] font-medium shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
-            : "h-10 w-full rounded-xl px-3.5 text-[13.5px] font-medium"
+            : "h-10 w-full rounded-xl px-3 text-[13.5px] font-medium",
+          buttonClassName
         )}
       >
-        <span className="truncate">{selected ? selected.label : placeholder}</span>
+        <span className={cn("truncate", !selected && "font-normal text-neutral-400")}>
+          {selected ? selected.label : placeholder}
+        </span>
         <motion.span
           animate={{ rotate: open ? 180 : 0 }}
           transition={{ duration: 0.18 }}
@@ -132,12 +156,13 @@ export function CustomDropdown<T extends string = string>({
           <motion.ul
             id={listId}
             role="listbox"
-            initial={{ opacity: 0, y: -4, scale: 0.97 }}
+            initial={{ opacity: 0, y: openUp ? 4 : -4, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.97 }}
+            exit={{ opacity: 0, y: openUp ? 4 : -4, scale: 0.97 }}
             transition={{ type: "spring", stiffness: 500, damping: 34 }}
             className={cn(
-              "absolute z-40 mt-1.5 min-w-[170px] max-h-60 overflow-y-auto rounded-2xl border border-neutral-200/80 bg-white p-1.5 shadow-[0_12px_32px_rgba(17,17,17,0.09)]",
+              "absolute z-50 min-w-[130px] max-h-56 overflow-y-auto rounded-2xl border border-neutral-200/90 bg-white p-1.5 shadow-[0_14px_34px_rgba(17,17,17,0.12)]",
+              openUp ? "bottom-full mb-1.5" : "top-full mt-1.5",
               variant === "field" ? "inset-x-0" : align === "right" ? "right-0" : "left-0"
             )}
           >
@@ -149,12 +174,13 @@ export function CustomDropdown<T extends string = string>({
                   <button
                     type="button"
                     onMouseEnter={() => setActiveIndex(idx)}
-                    onClick={() => {
+                    onClick={(e) => {
+                      e.stopPropagation();
                       onChange(opt.value);
                       setOpen(false);
                     }}
                     className={cn(
-                      "flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] transition-colors",
+                      "flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] transition-colors",
                       isSelected
                         ? "bg-neutral-100 font-medium text-[#111111]"
                         : isActive

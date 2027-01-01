@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { BottomSheet } from "./BottomSheet";
+import { CustomDatePicker } from "@/components/ui/CustomDatePicker";
 import { CustomDropdown } from "@/components/ui/CustomDropdown";
 import { SpringButton } from "@/components/ui/SpringButton";
 import type { Goal, GoalCategory, GoalFrequency } from "@/lib/types";
@@ -189,21 +190,16 @@ export function GoalSheet({
           />
         </div>
 
-        <div>
-          <label
-            htmlFor="goal-deadline"
-            className="mb-1.5 block text-[12px] font-medium text-neutral-500"
-          >
-            Target date <span className="text-neutral-400">(optional)</span>
-          </label>
-          <input
-            id="goal-deadline"
-            type="date"
-            value={deadline}
-            onChange={(e) => setDeadline(e.target.value)}
-            className="h-10 w-full rounded-xl border border-neutral-200/80 bg-[#FAFAFA] px-3.5 text-[13.5px] tabular-nums text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none"
-          />
-        </div>
+        <CustomDatePicker
+          mode="future"
+          value={deadline}
+          onChange={setDeadline}
+          label={
+            <span>
+              Target date <span className="text-neutral-400">(optional)</span>
+            </span>
+          }
+        />
 
         <div className="flex items-center justify-end gap-2 pt-2">
           <SpringButton variant="secondary" onClick={onClose}>

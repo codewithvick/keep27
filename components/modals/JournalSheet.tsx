@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { Plus, RefreshCw, X } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { ConfirmModal } from "./ConfirmModal";
+import { CustomDatePicker } from "@/components/ui/CustomDatePicker";
 import { SpringButton } from "@/components/ui/SpringButton";
 import type { JournalEntry, WinItem } from "@/lib/types";
 import { REFLECTION_PROMPTS, cn, createId, getPromptForDate, toDateKey } from "@/lib/utils";
@@ -115,21 +116,15 @@ export function JournalSheet({
       subtitle="Supports **bold**, *italic*, - bullets, and > quotes."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <label
-            htmlFor="journal-date"
-            className="text-[12px] font-medium text-neutral-500"
-          >
-            Entry date
-          </label>
-          <input
-            id="journal-date"
-            type="date"
-            value={dateKey}
-            onChange={(e) => setDateKey(e.target.value)}
-            className="h-8 rounded-lg border border-neutral-200/80 bg-[#FAFAFA] px-2.5 text-[12.5px] font-medium tabular-nums text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none"
-          />
-        </div>
+        <CustomDatePicker
+          mode="recent"
+          value={dateKey}
+          onChange={(val) => {
+            if (val) setDateKey(val);
+          }}
+          allowClear={false}
+          label="Entry date"
+        />
 
         {/* Reflection prompt */}
         <div className="rounded-2xl border border-neutral-200/70 bg-[#FAFAFA] p-3">

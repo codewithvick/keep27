@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { motion } from "motion/react";
 import { Check, Copy, Flame, Mic, Sparkles, Target } from "lucide-react";
 import { CornerFanDeck, type CornerFanItem } from "@/components/ui/CornerFanDeck";
 import { ProgressRing } from "@/components/ui/ProgressRing";
@@ -372,18 +371,14 @@ export function RecapView() {
               key={item.id}
               type="button"
               onClick={() => setPeriod(item.id)}
+              style={active ? { backgroundColor: "#FFFFFF", color: "#111111" } : undefined}
               className={cn(
                 "relative cursor-pointer rounded-full py-1.5 text-[12.5px] font-medium transition-colors",
-                active ? "text-[#111111]" : "text-neutral-500 hover:text-neutral-800"
+                active
+                  ? "border border-neutral-200/70 bg-white text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
+                  : "border border-transparent text-neutral-500 hover:text-neutral-800"
               )}
             >
-              {active && (
-                <motion.span
-                  layoutId="recap-period-pill"
-                  transition={{ type: "spring", stiffness: 500, damping: 35 }}
-                  className="absolute inset-0 rounded-full border border-neutral-200/70 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
-                />
-              )}
               <span className="relative z-10">{item.label}</span>
             </button>
           );

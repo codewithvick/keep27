@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowLeft,
@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
+import { CustomDatePicker } from "@/components/ui/CustomDatePicker";
 import { SpringButton } from "@/components/ui/SpringButton";
 import { VoiceRecorder } from "@/components/audio/VoiceRecorder";
 import type { GoalCategory, GoalFrequency, UserProfile } from "@/lib/types";
@@ -85,9 +86,16 @@ export function OnboardingModal({
   ]);
   const [firstWin, setFirstWin] = useState("");
   const [savedBasics, setSavedBasics] = useState(false);
+  const initializedRef = useRef(false);
 
+  // Initialize form fields only once when the modal opens so background sync never wipes selections
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      initializedRef.current = false;
+      return;
+    }
+    if (initializedRef.current) return;
+    initializedRef.current = true;
     setName(profile.name || "");
     setAvatarSeed(profile.avatarSeed || "Soren");
     setBirthDate(profile.birthDate || "");
@@ -274,22 +282,17 @@ export function OnboardingModal({
                         />
                       </div>
 
-                      <div>
-                        <label
-                          htmlFor="ob-bday"
-                          className="mb-1 inline-flex items-center gap-1.5 text-[12px] font-medium text-neutral-500"
-                        >
-                          <Cake className="h-3.5 w-3.5 text-neutral-400" strokeWidth={1.6} />
-                          Date of birth <span className="text-neutral-400">(optional)</span>
-                        </label>
-                        <input
-                          id="ob-bday"
-                          type="date"
-                          value={birthDate}
-                          onChange={(e) => setBirthDate(e.target.value)}
-                          className="h-10.5 w-full rounded-xl border border-neutral-200/80 bg-[#FAFAFA] px-3.5 text-[13.5px] tabular-nums text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none"
-                        />
-                      </div>
+                      <CustomDatePicker
+                        mode="birthday"
+                        value={birthDate}
+                        onChange={setBirthDate}
+                        label={
+                          <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-neutral-500">
+                            <Cake className="h-3.5 w-3.5 text-neutral-400" strokeWidth={1.6} />
+                            Date of birth <span className="text-neutral-400">(optional)</span>
+                          </span>
+                        }
+                      />
                     </div>
                   </motion.div>
                 )}
@@ -348,6 +351,11 @@ export function OnboardingModal({
                                       next[idx] = kind.id;
                                       return next;
                                     })
+                                  }
+                                  style={
+                                    goalKinds[idx] === kind.id
+                                      ? { backgroundColor: "#111111", color: "#FFFFFF" }
+                                      : undefined
                                   }
                                   className={cn(
                                     "cursor-pointer rounded-full px-2 py-0.5 text-[10.5px] font-medium transition-colors",
@@ -411,16 +419,30 @@ export function OnboardingModal({
                     />
 
                     <div className="flex flex-wrap gap-1.5">
-                      {WIN_SUGGESTIONS.map((s) => (
-                        <button
-                          key={s}
-                          type="button"
-                          onClick={() => setFirstWin(s)}
-                          className="cursor-pointer rounded-full border border-neutral-200/80 bg-[#FAFAFA] px-3 py-1 text-[11.5px] font-medium text-neutral-600 transition-colors hover:border-neutral-300 hover:text-[#111111]"
-                        >
-                          + {s}
-                        </button>
-                      ))}
+                      {WIN_SUGGESTIONS.map((s) => {
+                        const active = firstWin.trim() === s;
+                        return (
+                          <button
+                            key={s}
+                            type="button"
+                            onClick={() => setFirstWin(s)}
+                            style={
+                              active
+                                ? { backgroundColor: "#111111", color: "#FAFAFA", borderColor: "#111111" }
+                                : undefined
+                            }
+                            className={cn(
+                              "cursor-pointer rounded-full border px-3 py-1 text-[11.5px] font-medium transition-colors",
+                              active
+                                ? "border-[#111111] bg-[#111111] text-white"
+                                : "border-neutral-200/80 bg-[#FAFAFA] text-neutral-600 hover:border-neutral-300 hover:text-[#111111]"
+                            )}
+                          >
+                            {active ? "✓ " : "+ "}
+                            {s}
+                          </button>
+                        );
+                      })}
                     </div>
                   </motion.div>
                 )}

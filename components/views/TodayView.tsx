@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowRight,
@@ -69,14 +69,35 @@ export function TodayView({
   const [winText, setWinText] = useState("");
   const [winToDelete, setWinToDelete] = useState<{ id: string; text: string } | null>(null);
   const [voiceToDelete, setVoiceToDelete] = useState<VoiceNote | null>(null);
+  const [now, setNow] = useState<Date>(() => new Date());
   const localInputRef = useRef<HTMLInputElement | null>(null);
   const inputRef = winInputRef ?? localInputRef;
 
-  const activeGoals = state.goals.filter((g) => g.status === "active");
+  // Keep greeting ("Good morning" / "Good afternoon" / "Good evening") and header date live
+  useEffect(() => {
+    const syncClock = () => setNow(new Date());
+    syncClock();
+    const interval = window.setInterval(syncClock, 30_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") syncClock();
+    };
+    window.addEventListener("focus", syncClock);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", syncClock);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
+
+  // Keep active goals plus any goal completed today so checking off a milestone doesn't vanish immediately
+  const todayGoals = state.goals.filter(
+    (g) => g.status === "active" || (g.status === "completed" && g.completedDates.includes(todayKey))
+  );
   const todayWins = todayEntry?.wins ?? [];
   const todayVoices = state.voiceNotes.filter((vn) => vn.dateKey === todayKey);
   const todayVoiceSeconds = todayVoices.reduce((acc, v) => acc + v.durationSec, 0);
-  const completedTodayCount = activeGoals.filter((g) => isGoalDoneToday(g, todayKey)).length;
+  const completedTodayCount = todayGoals.filter((g) => isGoalDoneToday(g, todayKey)).length;
   const activePrompt = todayEntry?.prompt || getPromptForDate(todayKey);
   const birthday = getBirthdayInfo(state.profile.birthDate);
 
@@ -129,11 +150,17 @@ export function TodayView({
 
       {/* Greeting & date */}
       <section className="pt-1 pb-0.5">
-        <p className="text-[11.5px] font-medium uppercase tracking-[0.07em] text-neutral-400">
-          {formatHeaderDate()}
+        <p
+          suppressHydrationWarning
+          className="text-[11.5px] font-medium uppercase tracking-[0.07em] text-neutral-400"
+        >
+          {formatHeaderDate(now)}
         </p>
-        <h1 className="mt-1 text-[25px] font-semibold tracking-[-0.03em] text-[#111111]">
-          {getGreeting()}, {state.profile.name || "friend"}
+        <h1
+          suppressHydrationWarning
+          className="mt-1 text-[25px] font-semibold tracking-[-0.03em] text-[#111111]"
+        >
+          {getGreeting(now)}, {state.profile.name || "friend"}
         </h1>
       </section>
 
@@ -238,7 +265,7 @@ export function TodayView({
               </div>
               <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-2.5">
                 <p className="text-[20px] font-semibold tabular-nums text-white">
-                  {completedTodayCount}/{activeGoals.length}
+                  {completedTodayCount}/{todayGoals.length}
                 </p>
                 <p className="text-[10.5px] text-neutral-400">Goals</p>
               </div>
@@ -388,15 +415,15 @@ export function TodayView({
             className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-medium text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-[#111111]"
           >
             <span className="tabular-nums">
-              {completedTodayCount}/{activeGoals.length}
+              {completedTodayCount}/{todayGoals.length}
             </span>
             <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
           </button>
         </div>
 
-        {activeGoals.length > 0 ? (
+        {todayGoals.length > 0 ? (
           <div className="-mx-2.5 divide-y divide-neutral-100/80">
-            {activeGoals.slice(0, 4).map((goal) => {
+            {todayGoals.slice(0, 5).map((goal) => {
               const done = isGoalDoneToday(goal, todayKey);
               const progress = getGoalProgress(goal, todayKey);
               return (

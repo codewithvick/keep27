@@ -56,8 +56,16 @@ export function GoalsView({ onNewGoal, onEditGoal }: GoalsViewProps) {
 
   const visibleGoals = useMemo(() => {
     if (statusFilter === "all") return state.goals;
+    if (statusFilter === "active") {
+      // Keep goals completed today visible so checking off a 1-step milestone doesn't vanish abruptly
+      return state.goals.filter(
+        (g) =>
+          g.status === "active" ||
+          (g.status === "completed" && g.completedDates.includes(todayKey))
+      );
+    }
     return state.goals.filter((g) => g.status === statusFilter);
-  }, [state.goals, statusFilter]);
+  }, [state.goals, statusFilter, todayKey]);
 
   const activeCount = state.goals.filter((g) => g.status === "active").length;
   const completedCount = state.goals.filter((g) => g.status === "completed").length;

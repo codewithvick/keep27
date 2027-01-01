@@ -139,8 +139,27 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
   const saveTimerRef = useRef<number | null>(null);
   const repoRef = useRef<Keep27Repository>(localRepository);
 
-  const todayKey = useMemo(() => toDateKey(), []);
+  const [todayKey, setTodayKey] = useState<string>(() => toDateKey());
   const syncMode: "cloud" | "local" = user ? "cloud" : "local";
+
+  // Keep todayKey live across midnight or when returning to an open PWA tab
+  useEffect(() => {
+    const refreshToday = () => {
+      const next = toDateKey();
+      setTodayKey((prev) => (prev === next ? prev : next));
+    };
+    const interval = window.setInterval(refreshToday, 30_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refreshToday();
+    };
+    window.addEventListener("focus", refreshToday);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshToday);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
 
   // Load clean real user state when authenticated; never inject fake "Alex" or sample streaks for signed-up users
   useEffect(() => {

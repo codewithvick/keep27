@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { AlertCircle, ArrowLeft, ArrowRight, RefreshCw } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
+import { CustomDatePicker } from "@/components/ui/CustomDatePicker";
 import { SpringButton } from "@/components/ui/SpringButton";
 import { useAuth } from "@/lib/useAuth";
 import { AVATAR_SEEDS, cn, getDiceBearUrl } from "@/lib/utils";
@@ -188,40 +189,34 @@ export default function AuthPage() {
                   </SpringButton>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label
-                      htmlFor="auth-name"
-                      className="mb-1.5 block text-[12px] font-medium text-neutral-500"
-                    >
-                      First name
-                    </label>
-                    <input
-                      id="auth-name"
-                      type="text"
-                      required
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="Your name"
-                      className="h-10.5 w-full rounded-xl border border-neutral-200/80 bg-[#FAFAFA] px-3.5 text-[14px] text-[#111111] placeholder:text-neutral-400 transition-colors focus:border-[#111111] focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="auth-birthdate"
-                      className="mb-1.5 block text-[12px] font-medium text-neutral-500"
-                    >
-                      Birthday <span className="text-neutral-400">(optional)</span>
-                    </label>
-                    <input
-                      id="auth-birthdate"
-                      type="date"
-                      value={birthDate}
-                      onChange={(e) => setBirthDate(e.target.value)}
-                      className="h-10.5 w-full rounded-xl border border-neutral-200/80 bg-[#FAFAFA] px-3 text-[13px] tabular-nums text-[#111111] transition-colors focus:border-[#111111] focus:bg-white focus:outline-none"
-                    />
-                  </div>
+                <div>
+                  <label
+                    htmlFor="auth-name"
+                    className="mb-1.5 block text-[12px] font-medium text-neutral-500"
+                  >
+                    First name
+                  </label>
+                  <input
+                    id="auth-name"
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Your name"
+                    className="h-10.5 w-full rounded-xl border border-neutral-200/80 bg-[#FAFAFA] px-3.5 text-[14px] text-[#111111] placeholder:text-neutral-400 transition-colors focus:border-[#111111] focus:bg-white focus:outline-none"
+                  />
                 </div>
+
+                <CustomDatePicker
+                  mode="birthday"
+                  value={birthDate}
+                  onChange={setBirthDate}
+                  label={
+                    <span>
+                      Birthday <span className="text-neutral-400">(optional)</span>
+                    </span>
+                  }
+                />
               </>
             )}
 

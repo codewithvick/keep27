@@ -20,6 +20,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { CustomDatePicker } from "@/components/ui/CustomDatePicker";
 import { CustomDropdown } from "@/components/ui/CustomDropdown";
 import { SpringButton } from "@/components/ui/SpringButton";
 import { ConfirmModal } from "@/components/modals/ConfirmModal";
@@ -67,9 +68,15 @@ export function SettingsView({ onBack }: SettingsViewProps) {
 
   useEffect(() => {
     setNameInput(state.profile.name);
+  }, [state.profile.name]);
+
+  useEffect(() => {
     setSeedInput(state.profile.avatarSeed);
+  }, [state.profile.avatarSeed]);
+
+  useEffect(() => {
     setBirthDateInput(state.profile.birthDate ?? "");
-  }, [state.profile.name, state.profile.avatarSeed, state.profile.birthDate]);
+  }, [state.profile.birthDate]);
 
   useEffect(() => {
     if (typeof window === "undefined" || !("Notification" in window)) {
@@ -243,11 +250,11 @@ export function SettingsView({ onBack }: SettingsViewProps) {
                 </>
               ) : isIos ? (
                 <p className="mt-1 text-[12.5px] leading-relaxed text-neutral-500">
-                  In Safari, tap{" "}
+                  Tap{" "}
                   <span className="inline-flex items-center gap-0.5 font-medium text-[#111111]">
                     <Share className="inline h-3.5 w-3.5" strokeWidth={1.6} /> Share
                   </span>{" "}
-                  then choose{" "}
+                  in your browser bar, then choose{" "}
                   <span className="font-medium text-[#111111]">Add to Home Screen</span>.
                 </p>
               ) : (
@@ -311,6 +318,11 @@ export function SettingsView({ onBack }: SettingsViewProps) {
                   setSeedInput(seed);
                   updateProfile({ avatarSeed: seed });
                 }}
+                style={
+                  active
+                    ? { backgroundColor: "#111111", color: "#FAFAFA", borderColor: "#111111" }
+                    : undefined
+                }
                 className={cn(
                   "cursor-pointer rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition-colors",
                   active
@@ -361,32 +373,31 @@ export function SettingsView({ onBack }: SettingsViewProps) {
             </div>
           </div>
 
-          {/* Date of birth */}
-          <div>
-            <div className="mb-1 flex items-center justify-between">
-              <label
-                htmlFor="profile-birthdate"
-                className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-neutral-500"
-              >
+          {/* Date of birth — custom Month / Day / Year picker (never blank on iOS) */}
+          <CustomDatePicker
+            mode="birthday"
+            value={birthDateInput}
+            onChange={(val) => {
+              setBirthDateInput(val);
+              updateProfile({ birthDate: val || undefined });
+              showToast(val ? "Birthday saved" : "Birthday cleared", "default");
+            }}
+            label={
+              <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-neutral-500">
                 <Cake className="h-3.5 w-3.5 text-neutral-400" strokeWidth={1.6} />
                 Date of birth
-              </label>
-              {birthday.valid && (
+              </span>
+            }
+            rightSlot={
+              birthday.valid ? (
                 <span className="text-[11px] font-medium text-neutral-500">
                   {birthday.isToday
                     ? "Happy Birthday today!"
-                    : `Birthday in ${birthday.daysUntil}d · ${birthday.formattedDate}`}
+                    : `In ${birthday.daysUntil}d · ${birthday.formattedDate}`}
                 </span>
-              )}
-            </div>
-            <input
-              id="profile-birthdate"
-              type="date"
-              value={birthDateInput}
-              onChange={(e) => setBirthDateInput(e.target.value)}
-              className="h-9.5 w-full rounded-xl border border-neutral-200/80 bg-[#FAFAFA] px-3 text-[13.5px] tabular-nums text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none"
-            />
-          </div>
+              ) : undefined
+            }
+          />
 
           <div className="flex justify-end">
             <SpringButton type="submit" size="sm">

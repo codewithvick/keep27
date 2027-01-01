@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useDragControls } from "motion/react";
 import { X } from "lucide-react";
 
 interface BottomSheetProps {
@@ -14,7 +14,7 @@ interface BottomSheetProps {
 
 /**
  * Mobile-native drag/tap-to-dismiss bottom sheet with backdrop blur.
- * Centered within the max-w-md shell on desktop.
+ * Dragging is scoped to the handle so taps inside forms/dropdowns never accidentally dismiss it.
  */
 export function BottomSheet({
   open,
@@ -23,6 +23,8 @@ export function BottomSheet({
   subtitle,
   children,
 }: BottomSheetProps) {
+  const dragControls = useDragControls();
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -61,6 +63,8 @@ export function BottomSheet({
             exit={{ y: "100%", opacity: 0.9 }}
             transition={{ type: "spring", stiffness: 420, damping: 38, mass: 0.85 }}
             drag="y"
+            dragControls={dragControls}
+            dragListener={false}
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0.04, bottom: 0.35 }}
             onDragEnd={(_, info) => {
@@ -71,7 +75,10 @@ export function BottomSheet({
             className="relative z-10 flex max-h-[88dvh] w-full max-w-md flex-col rounded-t-[28px] border-t border-x border-neutral-200/80 bg-[#FFFFFF] shadow-[0_-12px_40px_rgba(0,0,0,0.1)]"
           >
             {/* Drag handle */}
-            <div className="flex cursor-grab justify-center pt-3 pb-1.5 active:cursor-grabbing">
+            <div
+              onPointerDown={(e) => dragControls.start(e)}
+              className="flex cursor-grab touch-none justify-center pt-3 pb-2 active:cursor-grabbing"
+            >
               <div className="h-1 w-9 rounded-full bg-neutral-200" />
             </div>
 
@@ -91,7 +98,7 @@ export function BottomSheet({
                   type="button"
                   onClick={onClose}
                   aria-label="Close"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-[#111111]"
+                  className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-[#111111]"
                 >
                   <X className="h-4 w-4" strokeWidth={1.5} />
                 </button>
