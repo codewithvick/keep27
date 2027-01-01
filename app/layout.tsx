@@ -21,6 +21,9 @@ const appUrl =
     ? `https://${process.env.VERCEL_URL}`
     : "http://localhost:3000");
 
+const apiBaseUrl = (process.env.NEXT_PUBLIC_API_BASE_URL || "").replace(/\/+$/, "");
+const ogImageUrl = apiBaseUrl ? `${apiBaseUrl}/api/og` : "/api/og";
+
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl),
   applicationName: "keep27",
@@ -40,7 +43,7 @@ export const metadata: Metadata = {
     url: "/",
     images: [
       {
-        url: "/api/og",
+        url: ogImageUrl,
         width: 1200,
         height: 630,
         alt: "keep27 — A quiet personal journal for your days",
@@ -52,7 +55,7 @@ export const metadata: Metadata = {
     title: "keep27 — Keep the days you actually lived.",
     description:
       "A quiet personal journal for daily wins, voice reflections, gentle goals, and weekly recaps.",
-    images: ["/api/og"],
+    images: [ogImageUrl],
   },
   appleWebApp: {
     capable: true,

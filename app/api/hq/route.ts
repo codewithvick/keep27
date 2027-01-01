@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAudioStorageTelemetry } from "@/lib/audioStorage";
+import { getCorsHeaders } from "@/lib/cors";
 import { HQ_ADMIN_EMAIL } from "@/lib/utils";
 
 async function verifyHqAdmin(req: NextRequest): Promise<boolean> {
@@ -33,29 +34,37 @@ async function verifyHqAdmin(req: NextRequest): Promise<boolean> {
   }
 }
 
+export async function OPTIONS(req: NextRequest) {
+  return new NextResponse(null, { status: 204, headers: getCorsHeaders(req) });
+}
+
 export async function GET(req: NextRequest) {
+  const cors = getCorsHeaders(req);
   const allowed = await verifyHqAdmin(req);
   if (!allowed) {
     // Return 404 so non-admin callers cannot even enumerate the HQ endpoint
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json({ error: "Not found" }, { status: 404, headers: cors });
   }
 
   try {
     const storage = await getAudioStorageTelemetry();
-    return NextResponse.json({ storage });
+    return NextResponse.json({ storage }, { headers: cors });
   } catch {
-    return NextResponse.json({
-      storage: {
-        provider: "vercel-blob",
-        storeLabel: "Audio Storage",
-        totalBlobs: 0,
-        totalBytes: 0,
-        quotaBytes: 1_073_741_824,
-        uploadsThisMonth: 0,
-        monthlyUploadQuota: 2000,
-        perUser: {},
-        recentBlobs: [],
+    return NextResponse.json(
+      {
+        storage: {
+          provider: "vercel-blob",
+          storeLabel: "Audio Storage",
+          totalBlobs: 0,
+          totalBytes: 0,
+          quotaBytes: 1_073_741_824,
+          uploadsThisMonth: 0,
+          monthlyUploadQuota: 2000,
+          perUser: {},
+          recentBlobs: [],
+        },
       },
-    });
+      { headers: cors }
+    );
   }
 }

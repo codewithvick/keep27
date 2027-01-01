@@ -24,6 +24,7 @@ import { CustomDropdown } from "@/components/ui/CustomDropdown";
 import { SpringButton } from "@/components/ui/SpringButton";
 import { ConfirmModal } from "@/components/modals/ConfirmModal";
 import { useAuth } from "@/lib/useAuth";
+import { apiUrl } from "@/lib/apiOrigin";
 import { getFirebaseDb } from "@/lib/firebase";
 import { useToast } from "@/components/ui/ToastProvider";
 import type { BillingCycle, PlanTier } from "@/lib/types";
@@ -123,7 +124,7 @@ export default function FounderHqPage() {
         const token = await user.getIdToken();
         const [usersSnap, blobRes] = await Promise.all([
           getDocs(collection(db, "users")),
-          fetch("/api/hq", {
+          fetch(apiUrl("/api/hq"), {
             headers: { Authorization: `Bearer ${token}` },
             cache: "no-store",
           })

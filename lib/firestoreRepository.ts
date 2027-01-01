@@ -7,6 +7,7 @@ import {
   onSnapshot,
   setDoc,
 } from "firebase/firestore";
+import { apiUrl } from "./apiOrigin";
 import { getFirebaseAuth, getFirebaseDb } from "./firebase";
 import { storageRepository as localRepository } from "./storage";
 import type {
@@ -633,7 +634,7 @@ export class FirestoreKeep27Repository implements Keep27Repository {
     if (!headers) return {};
 
     try {
-      const res = await fetch(`/api/voice?id=${encodeURIComponent(id)}`, {
+      const res = await fetch(apiUrl(`/api/voice?id=${encodeURIComponent(id)}`), {
         method: "POST",
         headers,
         body: blob,
@@ -656,7 +657,7 @@ export class FirestoreKeep27Repository implements Keep27Repository {
     if (!headers) return null;
 
     try {
-      const res = await fetch(`/api/voice?id=${encodeURIComponent(id)}`, {
+      const res = await fetch(apiUrl(`/api/voice?id=${encodeURIComponent(id)}`), {
         method: "GET",
         headers,
       });
@@ -681,7 +682,7 @@ export class FirestoreKeep27Repository implements Keep27Repository {
     if (!headers) return;
 
     try {
-      await fetch(`/api/voice?id=${encodeURIComponent(id)}`, {
+      await fetch(apiUrl(`/api/voice?id=${encodeURIComponent(id)}`), {
         method: "DELETE",
         headers,
       });

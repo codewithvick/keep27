@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:firebase": "node scripts/build_firebase_hosting.mjs",
     "start": "next start",
     "lint": "eslint .",
     "icons": "python scripts/generate_icons.py"

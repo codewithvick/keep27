@@ -5,6 +5,7 @@ import {
   getAudioObject,
   putAudioObject,
 } from "@/lib/audioStorage";
+import { getCorsHeaders } from "@/lib/cors";
 import { HQ_ADMIN_EMAIL, MAX_DAILY_VOICE_NOTES, PRO_DAILY_VOICE_NOTES } from "@/lib/utils";
 
 const MAX_AUDIO_BYTES = 4_500_000; // 4.5 MB ceiling
@@ -79,27 +80,32 @@ function getValidatedPathname(uid: string, rawId: string | null): string | null 
   return `users/${uid}/audio/${rawId}`;
 }
 
+export async function OPTIONS(req: NextRequest) {
+  return new NextResponse(null, { status: 204, headers: getCorsHeaders(req) });
+}
+
 export async function POST(req: NextRequest) {
+  const cors = getCorsHeaders(req);
   const user = await verifyFirebaseUser(req);
   if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: cors });
   }
 
   const voiceId = req.nextUrl.searchParams.get("id");
   const pathname = getValidatedPathname(user.uid, voiceId);
   if (!pathname) {
-    return NextResponse.json({ error: "Invalid voice note ID" }, { status: 400 });
+    return NextResponse.json({ error: "Invalid voice note ID" }, { status: 400, headers: cors });
   }
 
   const rawContentType = req.headers.get("content-type") || "audio/wav";
   const contentType = rawContentType.split(";")[0].trim().toLowerCase();
   if (!contentType.startsWith("audio/") && contentType !== "application/octet-stream") {
-    return NextResponse.json({ error: "Unsupported audio format" }, { status: 415 });
+    return NextResponse.json({ error: "Unsupported audio format" }, { status: 415, headers: cors });
   }
 
   const arrayBuffer = await req.arrayBuffer();
   if (arrayBuffer.byteLength === 0 || arrayBuffer.byteLength > MAX_AUDIO_BYTES) {
-    return NextResponse.json({ error: "Audio size out of bounds" }, { status: 413 });
+    return NextResponse.json({ error: "Audio size out of bounds" }, { status: 413, headers: cors });
   }
 
   // Enforce per-user daily upload cap (5/day on Free, 50/day on Pro)
@@ -117,7 +123,7 @@ export async function POST(req: NextRequest) {
       if (!alreadyExists && count >= dailyCap) {
         return NextResponse.json(
           { error: `Daily limit reached (${dailyCap} voice notes per day)` },
-          { status: 429 }
+          { status: 429, headers: cors }
         );
       }
     } catch {
@@ -127,31 +133,35 @@ export async function POST(req: NextRequest) {
 
   try {
     const result = await putAudioObject(pathname, arrayBuffer, contentType);
-    return NextResponse.json({
-      storagePath: result.storagePath,
-      provider: result.provider,
-    });
+    return NextResponse.json(
+      {
+        storagePath: result.storagePath,
+        provider: result.provider,
+      },
+      { headers: cors }
+    );
   } catch {
-    return NextResponse.json({ error: "Failed to store audio" }, { status: 500 });
+    return NextResponse.json({ error: "Failed to store audio" }, { status: 500, headers: cors });
   }
 }
 
 export async function GET(req: NextRequest) {
+  const cors = getCorsHeaders(req);
   const user = await verifyFirebaseUser(req);
   if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: cors });
   }
 
   const voiceId = req.nextUrl.searchParams.get("id");
   const pathname = getValidatedPathname(user.uid, voiceId);
   if (!pathname) {
-    return NextResponse.json({ error: "Invalid voice note ID" }, { status: 400 });
+    return NextResponse.json({ error: "Invalid voice note ID" }, { status: 400, headers: cors });
   }
 
   try {
     const audio = await getAudioObject(pathname);
     if (!audio) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
+      return NextResponse.json({ error: "Not found" }, { status: 404, headers: cors });
     }
 
     const responseBody =
@@ -162,31 +172,33 @@ export async function GET(req: NextRequest) {
     return new NextResponse(responseBody, {
       status: 200,
       headers: {
+        ...cors,
         "Content-Type": audio.contentType,
         "Cache-Control": "private, max-age=3600",
       },
     });
   } catch {
-    return NextResponse.json({ error: "Unable to load audio" }, { status: 500 });
+    return NextResponse.json({ error: "Unable to load audio" }, { status: 500, headers: cors });
   }
 }
 
 export async function DELETE(req: NextRequest) {
+  const cors = getCorsHeaders(req);
   const user = await verifyFirebaseUser(req);
   if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: cors });
   }
 
   const voiceId = req.nextUrl.searchParams.get("id");
   const pathname = getValidatedPathname(user.uid, voiceId);
   if (!pathname) {
-    return NextResponse.json({ error: "Invalid voice note ID" }, { status: 400 });
+    return NextResponse.json({ error: "Invalid voice note ID" }, { status: 400, headers: cors });
   }
 
   try {
     await deleteAudioObject(pathname);
-    return NextResponse.json({ deleted: true });
+    return NextResponse.json({ deleted: true }, { headers: cors });
   } catch {
-    return NextResponse.json({ deleted: false }, { status: 200 });
+    return NextResponse.json({ deleted: false }, { status: 200, headers: cors });
   }
 }
