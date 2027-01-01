@@ -308,7 +308,7 @@ export function VoiceRecorder({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5">
       {errorMsg && (
         <div className="flex items-start gap-2.5 rounded-2xl border border-red-200/80 bg-red-50/60 p-3 text-[12.5px] leading-relaxed text-red-700">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.6} />
@@ -316,8 +316,26 @@ export function VoiceRecorder({
         </div>
       )}
 
-      <div className="flex flex-col items-center rounded-2xl border border-neutral-200/70 bg-[#FAFAFA] px-4 py-6">
-        <div className="mb-3 flex items-center gap-2">
+      {/* Title field right at the top — always visible without scrolling */}
+      <div>
+        <label
+          htmlFor="voice-title"
+          className="mb-1.5 block text-[12px] font-medium text-neutral-500"
+        >
+          Voice note title <span className="text-neutral-400">(optional)</span>
+        </label>
+        <input
+          id="voice-title"
+          type="text"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="e.g., Evening walk thoughts"
+          className="h-10 w-full rounded-xl border border-neutral-200/80 bg-[#FAFAFA] px-3.5 text-[13.5px] text-[#111111] placeholder:text-neutral-400 focus:border-[#111111] focus:bg-white focus:outline-none"
+        />
+      </div>
+
+      <div className="flex flex-col items-center rounded-2xl border border-neutral-200/70 bg-[#FAFAFA] px-4 py-4">
+        <div className="mb-2 flex items-center gap-2">
           <span
             className={`h-2 w-2 rounded-full transition-colors ${
               phase === "recording"
@@ -337,7 +355,7 @@ export function VoiceRecorder({
           </span>
         </div>
 
-        <p className="text-[32px] font-semibold tracking-[-0.03em] tabular-nums text-[#111111]">
+        <p className="text-[30px] font-semibold tracking-[-0.03em] tabular-nums text-[#111111]">
           {formatDuration(elapsedSec)}
         </p>
         <p className="mt-1 text-center text-[11.5px] tabular-nums text-neutral-400">
@@ -348,7 +366,7 @@ export function VoiceRecorder({
 
         <div
           aria-hidden="true"
-          className="mt-5 flex h-12 w-full items-center justify-center gap-[3px]"
+          className="mt-3.5 flex h-10 w-full items-center justify-center gap-[3px]"
         >
           {liveBars.map((level, idx) => (
             <motion.span
@@ -363,7 +381,7 @@ export function VoiceRecorder({
           ))}
         </div>
 
-        <div className="mt-6 flex items-center gap-3">
+        <div className="mt-4 flex items-center gap-3">
           {phase === "idle" && (
             <motion.button
               type="button"
@@ -446,45 +464,26 @@ export function VoiceRecorder({
       </div>
 
       {phase === "review" && (
-        <div className="space-y-3">
-          <div>
-            <label
-              htmlFor="voice-title"
-              className="mb-1.5 block text-[12px] font-medium text-neutral-500"
-            >
-              Title <span className="text-neutral-400">(optional)</span>
-            </label>
-            <input
-              id="voice-title"
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g., Evening walk thoughts"
-              className="h-10 w-full rounded-xl border border-neutral-200/80 bg-[#FAFAFA] px-3.5 text-[13.5px] text-[#111111] placeholder:text-neutral-400 focus:border-[#111111] focus:bg-white focus:outline-none"
-            />
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
           <p className="text-[11.5px] text-neutral-400">
-            You can transcribe this note anytime later by tapping{" "}
-            <span className="font-semibold text-[#111111]">A→</span>.
+            Tap <span className="font-semibold text-[#111111]">A→</span> later to transcribe.
           </p>
-        </div>
-      )}
-
-      {phase === "review" && (
-        <div className="flex items-center justify-end gap-2 pt-1">
-          {onCancel && (
-            <SpringButton variant="secondary" onClick={onCancel}>
-              Cancel
+          <div className="flex items-center gap-2">
+            {onCancel && (
+              <SpringButton variant="secondary" size="sm" onClick={onCancel}>
+                Cancel
+              </SpringButton>
+            )}
+            <SpringButton
+              size="sm"
+              onClick={handleSave}
+              disabled={saving || !recordedBlob}
+              statusKey={saving ? "saving" : "save"}
+            >
+              <Check className="h-3.5 w-3.5" strokeWidth={1.8} />
+              {saving ? "Saving..." : "Save voice note"}
             </SpringButton>
-          )}
-          <SpringButton
-            onClick={handleSave}
-            disabled={saving || !recordedBlob}
-            statusKey={saving ? "saving" : "save"}
-          >
-            <Check className="h-3.5 w-3.5" strokeWidth={1.8} />
-            {saving ? "Saving..." : "Save voice note"}
-          </SpringButton>
+          </div>
         </div>
       )}
     </div>

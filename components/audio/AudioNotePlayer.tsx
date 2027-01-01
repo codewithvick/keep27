@@ -243,11 +243,11 @@ export function AudioNotePlayer({
         </motion.button>
 
         <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-2">
-            <p className="truncate text-[13px] font-medium tracking-[-0.01em] text-[#111111]">
+          <div className="flex items-start justify-between gap-2">
+            <p className="line-clamp-2 break-words text-[13px] leading-snug font-medium tracking-[-0.01em] text-[#111111]">
               {note.title}
             </p>
-            <span className="shrink-0 text-[11px] tabular-nums text-neutral-400">
+            <span className="mt-0.5 shrink-0 text-[11px] tabular-nums text-neutral-400">
               {playing || currentTime > 0
                 ? `${formatDuration(currentTime)} / ${formatDuration(duration)}`
                 : formatDuration(duration)}
