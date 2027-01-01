@@ -158,7 +158,7 @@ export function RecapView() {
       <header className="flex items-end justify-between gap-3 pt-1">
         <div>
           <p className="text-[11.5px] font-medium uppercase tracking-[0.06em] text-neutral-400">
-            Flip cards
+            Look back
           </p>
           <h1 className="mt-0.5 text-[24px] font-semibold tracking-[-0.025em] text-[#111111]">
             Recap

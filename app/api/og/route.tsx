@@ -83,14 +83,14 @@ export async function GET() {
                 fontWeight: 400,
               }}
             >
-              Minimalist daily journal, voice reflections, 1-tap wins, goal
-              keeping, and weekly flip-card recaps.
+              A quiet personal journal for daily wins, spoken reflections,
+              gentle goals, and weekly recaps.
             </div>
           </div>
 
           {/* Pills */}
           <div style={{ display: "flex", gap: "12px" }}>
-            {["Daily Wins", "Voice Notes", "Goals", "Recaps", "PWA"].map((label) => (
+            {["Daily Wins", "Voice Notes", "Gentle Goals", "Weekly Recaps"].map((label) => (
               <div
                 key={label}
                 style={{

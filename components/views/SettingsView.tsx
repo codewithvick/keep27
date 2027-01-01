@@ -288,18 +288,18 @@ export function SettingsView({ onBack }: SettingsViewProps) {
               <Database className="h-4 w-4 text-[#111111]" strokeWidth={1.5} />
             )}
             <h2 className="text-[14px] font-semibold tracking-[-0.02em] text-[#111111]">
-              {syncMode === "cloud" ? "Firebase Cloud Sync" : "Local-First Storage"}
+              {syncMode === "cloud" ? "Your Journal Backup" : "Saved on This Device"}
             </h2>
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200/80 bg-[#FAFAFA] px-2.5 py-0.5 text-[11px] font-medium text-neutral-600">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            {syncMode === "cloud" ? "Synced + Offline" : "Offline Ready"}
+            {syncMode === "cloud" ? "Backed up" : "Saved locally"}
           </span>
         </div>
         <p className="mt-1 text-[12.5px] leading-relaxed text-neutral-500">
           {syncMode === "cloud"
-            ? "Your journal entries, wins, goals, and voice notes sync privately to Firebase and stay cached offline."
-            : "Entries, goals, and voice notes are stored offline in IndexedDB on this device."}
+            ? "Your journal pages, wins, goals, and voice notes stay privately backed up to your account and available even without signal."
+            : "Your entries, goals, and voice notes are kept safely on this device."}
         </p>
 
         <div className="mt-3 grid grid-cols-4 gap-2 rounded-2xl border border-neutral-200/60 bg-[#FAFAFA] p-2.5 text-center">

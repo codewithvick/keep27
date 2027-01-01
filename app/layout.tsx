@@ -29,21 +29,21 @@ export const metadata: Metadata = {
     template: "%s · keep27",
   },
   description:
-    "A minimalist, mobile-first PWA for daily journaling, voice reflections, 1-tap wins, goal keeping, and weekly flip-card recaps.",
+    "A quiet personal journal for daily wins, voice reflections, gentle goals, and weekly recaps.",
   manifest: "/manifest.json",
   openGraph: {
     type: "website",
     siteName: "keep27",
     title: "keep27 — Keep the days you actually lived.",
     description:
-      "Minimalist daily journal, voice reflections, 1-tap wins, goal keeping, and flip-card recaps.",
+      "A quiet personal journal for daily wins, voice reflections, gentle goals, and weekly recaps.",
     url: "/",
     images: [
       {
         url: "/api/og",
         width: 1200,
         height: 630,
-        alt: "keep27 — Minimalist Daily Journal, Voice Notes, Wins & Recaps",
+        alt: "keep27 — A quiet personal journal for your days",
       },
     ],
   },
@@ -51,7 +51,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "keep27 — Keep the days you actually lived.",
     description:
-      "Minimalist daily journal, voice reflections, 1-tap wins, goal keeping, and flip-card recaps.",
+      "A quiet personal journal for daily wins, voice reflections, gentle goals, and weekly recaps.",
     images: ["/api/og"],
   },
   appleWebApp: {

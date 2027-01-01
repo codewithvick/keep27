@@ -97,7 +97,7 @@ export default function AuthPage() {
             </h1>
             <p className="mt-1 text-[13.5px] text-neutral-500">
               {mode === "signup"
-                ? "Create a private account to sync wins, voice notes, and recaps."
+                ? "Create a private space to keep your wins, voice notes, and recaps."
                 : "Sign in to pick up right where you left off."}
             </p>
           </div>
