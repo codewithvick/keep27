@@ -199,7 +199,7 @@ export class FirestoreKeep27Repository implements Keep27Repository {
     }
   }
 
-  subscribeState(onChange: (state: Keep27State) => void): () => void {
+  subscribeState = (onChange: (state: Keep27State) => void): (() => void) => {
     const db = getFirebaseDb();
     if (!db) return () => {};
 

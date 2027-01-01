@@ -265,10 +265,10 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
   // Real-time cross-device cloud sync listener (Phone <-> PC stays live without refresh)
   useEffect(() => {
     if (!hydrated || !user) return;
-    const subscribe = repoRef.current.subscribeState;
-    if (!subscribe) return;
+    const repo = repoRef.current;
+    if (!repo.subscribeState) return;
 
-    const unsubscribe = subscribe((remote) => {
+    const unsubscribe = repo.subscribeState((remote) => {
       const realName = extractDisplayName(user.displayName, user.email);
       const loadedName = remote.profile.name?.trim();
       const bestName =

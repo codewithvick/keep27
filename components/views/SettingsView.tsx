@@ -424,38 +424,23 @@ export function SettingsView({ onBack }: SettingsViewProps) {
         </form>
       </section>
 
-      {/* Membership & Upgrade to Pro */}
-      <section
-        className={cn(
-          "rounded-[22px] p-4",
-          isPro
-            ? "k27-dot-grid-dark border border-neutral-800 bg-[#111111] text-[#FAFAFA] shadow-[0_12px_30px_-12px_rgba(17,17,17,0.35)]"
-            : "k27-card"
-        )}
-      >
+      {/* Membership & Upgrade to Pro — always sleek dark dot-grid */}
+      <section className="k27-dot-grid-dark rounded-[22px] border border-neutral-800 bg-[#111111] p-4 text-[#FAFAFA] shadow-[0_14px_34px_-12px_rgba(17,17,17,0.42)]">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <Crown
-                className={cn("h-4 w-4", isPro ? "text-white" : "text-[#111111]")}
-                strokeWidth={1.6}
-              />
-              <h2
-                className={cn(
-                  "text-[14.5px] font-semibold tracking-[-0.02em]",
-                  isPro ? "text-white" : "text-[#111111]"
-                )}
-              >
+              <Crown className="h-4 w-4 text-white" strokeWidth={1.6} />
+              <h2 className="text-[14.5px] font-semibold tracking-[-0.02em] text-white">
                 keep27 Pro
               </h2>
               <span
                 className={cn(
-                  "rounded-full px-2 py-0.5 text-[10.5px] font-medium",
+                  "rounded-full border px-2 py-0.5 text-[10.5px] font-medium",
                   isPro
-                    ? "border border-white/15 bg-white/10 text-emerald-300"
+                    ? "border-emerald-400/30 bg-emerald-500/15 text-emerald-300"
                     : state.profile.proRequestedAt
-                    ? "border border-neutral-200/80 bg-neutral-100 text-neutral-700"
-                    : "border border-neutral-200/80 bg-[#FAFAFA] text-neutral-500"
+                    ? "border-amber-300/30 bg-amber-400/15 text-amber-200"
+                    : "border-white/15 bg-white/10 text-neutral-300"
                 )}
               >
                 {isPro
@@ -465,12 +450,7 @@ export function SettingsView({ onBack }: SettingsViewProps) {
                   : "Free plan"}
               </span>
             </div>
-            <p
-              className={cn(
-                "mt-1 text-[12.5px] leading-relaxed",
-                isPro ? "text-neutral-300" : "text-neutral-500"
-              )}
-            >
+            <p className="mt-1.5 text-[12.5px] leading-relaxed text-neutral-300">
               {isPro
                 ? "Unlimited daily voice notes (up to 5 min each) and priority cloud keepsakes are unlocked."
                 : "Unlock unlimited daily voice notes, 5-minute recordings, and deeper yearly keepsakes."}
@@ -478,22 +458,20 @@ export function SettingsView({ onBack }: SettingsViewProps) {
           </div>
         </div>
 
-        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2">
-          {isPro ? (
-            <SpringButton
-              variant="secondary"
-              size="sm"
-              onClick={() => setUpgradeOpen(true)}
-              className="border-white/20 bg-white text-[#111111] hover:bg-neutral-100"
-            >
-              View Pro perks
-            </SpringButton>
-          ) : (
-            <SpringButton size="sm" onClick={() => setUpgradeOpen(true)}>
-              <Sparkles className="h-3.5 w-3.5" strokeWidth={1.6} />
-              {state.profile.proRequestedAt ? "View Pro request" : "Upgrade to Pro"}
-            </SpringButton>
-          )}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <SpringButton
+            variant="secondary"
+            size="sm"
+            onClick={() => setUpgradeOpen(true)}
+            className="border-white/20 bg-white text-[#111111] hover:bg-neutral-100"
+          >
+            <Sparkles className="h-3.5 w-3.5" strokeWidth={1.65} />
+            {isPro
+              ? "View Pro perks"
+              : state.profile.proRequestedAt
+              ? "View Pro request"
+              : "Upgrade to Pro"}
+          </SpringButton>
           {!isPro && (
             <span className="text-[11.5px] tabular-nums text-neutral-400">
               From $3/mo · Free stays forever
