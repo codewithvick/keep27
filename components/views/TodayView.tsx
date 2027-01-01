@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowRight,
   BookOpen,
+  Cake,
   Flame,
   Mic,
   Plus,
@@ -25,6 +26,7 @@ import {
   formatDuration,
   formatHeaderDate,
   formatTime,
+  getBirthdayInfo,
   getDiceBearUrl,
   getGoalProgress,
   getGreeting,
@@ -73,6 +75,7 @@ export function TodayView({
   const todayVoiceSeconds = todayVoices.reduce((acc, v) => acc + v.durationSec, 0);
   const completedTodayCount = activeGoals.filter((g) => isGoalDoneToday(g, todayKey)).length;
   const activePrompt = todayEntry?.prompt || getPromptForDate(todayKey);
+  const birthday = getBirthdayInfo(state.profile.birthDate);
 
   const handleAddWin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,7 +102,7 @@ export function TodayView({
             type="button"
             whileTap={{ scale: 0.95 }}
             onClick={() => onNavigate("recap")}
-            className="inline-flex h-8.5 items-center gap-1.5 rounded-full border border-neutral-200/80 bg-white px-3 text-[12px] font-medium tabular-nums text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-colors hover:border-neutral-300"
+            className="inline-flex h-8.5 cursor-pointer items-center gap-1.5 rounded-full border border-neutral-200/80 bg-white px-3 text-[12px] font-medium tabular-nums text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-colors hover:border-neutral-300"
             title="Open Recap"
           >
             <Flame className="h-3.5 w-3.5 text-[#111111]" strokeWidth={1.65} />
@@ -110,7 +113,7 @@ export function TodayView({
             whileTap={{ scale: 0.94 }}
             onClick={() => onNavigate("settings")}
             aria-label="Open profile and settings"
-            className="h-8.5 w-8.5 overflow-hidden rounded-full border border-neutral-200/90 bg-[#F4F4F5] shadow-[0_1px_2px_rgba(0,0,0,0.04)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/20"
+            className="h-8.5 w-8.5 cursor-pointer overflow-hidden rounded-full border border-neutral-200/90 bg-[#F4F4F5] shadow-[0_1px_2px_rgba(0,0,0,0.04)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/20"
           >
             <img
               src={getDiceBearUrl(state.profile.avatarSeed)}
@@ -131,7 +134,51 @@ export function TodayView({
         </h1>
       </section>
 
-      {/* Interactive Daily Keep 3D Flip Card */}
+      {/* Birthday celebration card when today matches profile.birthDate */}
+      {birthday.valid && birthday.isToday && (
+        <motion.section
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="k27-dot-grid-dark rounded-[24px] border border-neutral-800 bg-[#111111] p-5 text-[#FAFAFA] shadow-[0_14px_34px_-12px_rgba(17,17,17,0.38)]"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-white">
+                <Cake className="h-3 w-3" strokeWidth={1.7} />
+                {birthday.turningAge ? `Chapter ${birthday.turningAge}` : "Happy Birthday"}
+              </span>
+              <h2 className="mt-2.5 text-[20px] font-semibold tracking-[-0.025em] text-white">
+                Happy Birthday, {state.profile.name}!
+              </h2>
+              <p className="mt-1 text-[13px] leading-relaxed text-neutral-300">
+                Take a quiet moment today to leave a written note or voice message for your
+                future self.
+              </p>
+            </div>
+          </div>
+          <div className="mt-4 flex items-center gap-2">
+            <SpringButton
+              variant="secondary"
+              size="xs"
+              onClick={onOpenVoiceSheet}
+              className="border-white/20 bg-white text-[#111111] hover:bg-neutral-100"
+            >
+              <Mic className="h-3.5 w-3.5" strokeWidth={1.7} />
+              Record birthday note
+            </SpringButton>
+            <SpringButton
+              variant="ghost"
+              size="xs"
+              onClick={onOpenJournalSheet}
+              className="text-neutral-300 hover:bg-white/10 hover:text-white"
+            >
+              Write reflection
+            </SpringButton>
+          </div>
+        </motion.section>
+      )}
+
+      {/* Interactive Daily Prompt Flip Card */}
       <FlipCard
         minHeight="min-h-[175px]"
         frontHint="Today's pulse"
@@ -172,7 +219,7 @@ export function TodayView({
                   e.stopPropagation();
                   onNavigate("recap");
                 }}
-                className="inline-flex items-center gap-1 text-[11.5px] font-medium text-neutral-300 hover:text-white"
+                className="inline-flex cursor-pointer items-center gap-1 text-[11.5px] font-medium text-neutral-300 hover:text-white"
               >
                 Full recap
                 <ArrowRight className="h-3 w-3" strokeWidth={1.7} />
@@ -269,7 +316,7 @@ export function TodayView({
                       showToast("Win removed", "default");
                     }}
                     aria-label="Remove win"
-                    className="shrink-0 rounded-lg p-1 text-neutral-300 opacity-75 transition-colors hover:bg-neutral-100 hover:text-neutral-600 group-hover:opacity-100"
+                    className="shrink-0 cursor-pointer rounded-lg p-1 text-neutral-300 opacity-75 transition-colors hover:bg-neutral-100 hover:text-neutral-600 group-hover:opacity-100"
                   >
                     <X className="h-3.5 w-3.5" strokeWidth={1.5} />
                   </button>
@@ -298,7 +345,7 @@ export function TodayView({
               Speak a quick recap of what you did today.
             </p>
           </div>
-          <SpringButton size="sm" onClick={onOpenVoiceSheet} className="rounded-full">
+          <SpringButton size="sm" onClick={onOpenVoiceSheet}>
             <Mic className="h-3.5 w-3.5" strokeWidth={1.65} />
             Record
           </SpringButton>
@@ -328,7 +375,7 @@ export function TodayView({
           <button
             type="button"
             onClick={() => onNavigate("goals")}
-            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-medium text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-[#111111]"
+            className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-medium text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-[#111111]"
           >
             <span className="tabular-nums">
               {completedTodayCount}/{activeGoals.length}

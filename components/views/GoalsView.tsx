@@ -68,14 +68,14 @@ export function GoalsView({ onNewGoal, onEditGoal }: GoalsViewProps) {
       <header className="flex items-end justify-between gap-3 pt-1">
         <div>
           <p className="text-[11.5px] font-medium uppercase tracking-[0.06em] text-neutral-400">
-            Setter &amp; Keeper
+            Gentle promises
           </p>
           <h1 className="mt-0.5 text-[24px] font-semibold tracking-[-0.025em] text-[#111111]">
             Goals
           </h1>
         </div>
         <SpringButton size="sm" onClick={onNewGoal}>
-          <Plus className="h-3.5 w-3.5" strokeWidth={1.7} />
+          <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
           New goal
         </SpringButton>
       </header>
@@ -89,20 +89,21 @@ export function GoalsView({ onNewGoal, onEditGoal }: GoalsViewProps) {
           onChange={setStatusFilter}
         />
         <span className="text-[12px] tabular-nums text-neutral-400">
-          {activeCount} active · {completedCount} completed
+          {activeCount} active · {completedCount} done
         </span>
       </div>
 
       {visibleGoals.length === 0 ? (
-        <div className="flex flex-col items-center rounded-2xl border border-dashed border-neutral-200 bg-white px-6 py-12 text-center">
+        <div className="k27-card flex flex-col items-center rounded-[22px] border-dashed px-6 py-12 text-center">
           <Target className="h-6 w-6 text-neutral-300" strokeWidth={1.5} />
-          <p className="mt-3 text-[14px] font-medium text-[#111111]">
-            No {statusFilter === "all" ? "" : statusFilter} goals
+          <p className="mt-3 text-[14.5px] font-medium text-[#111111]">
+            No {statusFilter === "all" ? "" : statusFilter} goals yet
           </p>
-          <p className="mt-1 text-[12.5px] text-neutral-500">
-            Keep a short list of intentions you can actually show up for.
+          <p className="mt-1 max-w-[240px] text-[12.5px] leading-relaxed text-neutral-500">
+            Keep a short list of intentions you actually want to show up for.
           </p>
           <SpringButton size="sm" className="mt-4" onClick={onNewGoal}>
+            <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
             Create goal
           </SpringButton>
         </div>
@@ -123,7 +124,7 @@ export function GoalsView({ onNewGoal, onEditGoal }: GoalsViewProps) {
                   </span>
                 </div>
 
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   <AnimatePresence initial={false}>
                     {items.map((goal) => {
                       const progress = getGoalProgress(goal, todayKey);
@@ -140,6 +141,7 @@ export function GoalsView({ onNewGoal, onEditGoal }: GoalsViewProps) {
                           transition={{ type: "spring", stiffness: 440, damping: 34 }}
                           className="k27-card rounded-[22px] p-4"
                         >
+                          {/* Top: Ring + Title + Meta */}
                           <div className="flex items-start gap-3">
                             <ProgressRing
                               ratio={goal.status === "completed" ? 1 : progress.ratio}
@@ -158,39 +160,28 @@ export function GoalsView({ onNewGoal, onEditGoal }: GoalsViewProps) {
                               <div className="flex items-start justify-between gap-2">
                                 <h3
                                   className={cn(
-                                    "text-[14px] font-medium tracking-[-0.01em] text-[#111111]",
+                                    "text-[14.5px] leading-snug font-medium tracking-[-0.015em] text-[#111111]",
                                     goal.status === "completed" && "text-neutral-400 line-through"
                                   )}
                                 >
                                   {goal.title}
                                 </h3>
                                 {goal.tag && (
-                                  <span className="shrink-0 rounded-full border border-neutral-200/70 bg-[#FAFAFA] px-2 py-0.5 text-[10.5px] font-medium text-neutral-500">
+                                  <span className="shrink-0 whitespace-nowrap rounded-full border border-neutral-200/80 bg-[#FAFAFA] px-2.5 py-0.5 text-[10.5px] font-medium text-neutral-500">
                                     {goal.tag}
                                   </span>
                                 )}
                               </div>
 
                               {goal.note && (
-                                <p className="mt-0.5 text-[12.5px] text-neutral-500">
+                                <p className="mt-0.5 text-[12.5px] leading-relaxed text-neutral-500">
                                   {goal.note}
                                 </p>
                               )}
 
-                              {/* Minimal hairline progress bar */}
-                              <div className="mt-3 h-[3px] w-full overflow-hidden rounded-full bg-neutral-100">
-                                <motion.div
-                                  initial={false}
-                                  animate={{
-                                    width: `${goal.status === "completed" ? 100 : percent}%`,
-                                  }}
-                                  transition={{ type: "spring", stiffness: 280, damping: 30 }}
-                                  className="h-full rounded-full bg-[#111111]"
-                                />
-                              </div>
-
-                              <div className="mt-2.5 flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-2 text-[11.5px] tabular-nums text-neutral-400">
+                              {/* Progress bar + clean inline status */}
+                              <div className="mt-3 space-y-1.5">
+                                <div className="flex items-center justify-between text-[11.5px] tabular-nums text-neutral-400">
                                   <span>{progress.label}</span>
                                   {goal.deadline && (
                                     <span className="inline-flex items-center gap-1">
@@ -199,118 +190,115 @@ export function GoalsView({ onNewGoal, onEditGoal }: GoalsViewProps) {
                                     </span>
                                   )}
                                 </div>
-
-                                {/* Tactile controls */}
-                                <div className="flex items-center gap-1">
-                                  {goal.status === "active" && goal.frequency === "daily" && (
-                                    <motion.button
-                                      type="button"
-                                      whileTap={{ scale: 0.94 }}
-                                      onClick={() => {
-                                        const done = toggleDailyGoal(goal.id, todayKey);
-                                        showToast(done ? "Kept today" : "Unchecked", "success");
-                                      }}
-                                      className={cn(
-                                        "inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11.5px] font-medium transition-colors",
-                                        doneToday
-                                          ? "border-[#111111] bg-[#111111] text-[#FAFAFA]"
-                                          : "border-neutral-200/80 bg-white text-[#111111] hover:bg-neutral-50"
-                                      )}
-                                    >
-                                      <Check className="h-3 w-3" strokeWidth={1.9} />
-                                      {doneToday ? "Done" : "Check in"}
-                                    </motion.button>
-                                  )}
-
-                                  {goal.status === "active" && goal.frequency !== "daily" && (
-                                    <div className="inline-flex items-center gap-1 rounded-full border border-neutral-200/80 bg-[#FAFAFA] p-0.5">
-                                      <motion.button
-                                        type="button"
-                                        whileTap={{ scale: 0.9 }}
-                                        onClick={() => incrementGoal(goal.id, -1)}
-                                        aria-label="Decrease progress"
-                                        className="flex h-6 w-6 items-center justify-center rounded-full text-neutral-500 hover:bg-white hover:text-[#111111]"
-                                      >
-                                        <Minus className="h-3 w-3" strokeWidth={1.6} />
-                                      </motion.button>
-                                      <motion.button
-                                        type="button"
-                                        whileTap={{ scale: 0.9 }}
-                                        onClick={() => {
-                                          const finished = incrementGoal(goal.id, 1);
-                                          showToast(
-                                            finished ? "Goal completed" : "Progress updated"
-                                          );
-                                        }}
-                                        aria-label="Increase progress"
-                                        className="flex h-6 w-6 items-center justify-center rounded-full bg-[#111111] text-white hover:bg-neutral-800"
-                                      >
-                                        <Plus className="h-3 w-3" strokeWidth={1.8} />
-                                      </motion.button>
-                                    </div>
-                                  )}
-
-                                  {goal.status === "active" ? (
-                                    <>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setGoalStatus(goal.id, "completed");
-                                          showToast("Goal completed");
-                                        }}
-                                        aria-label="Mark completed"
-                                        title="Mark completed"
-                                        className="flex h-7 w-7 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-[#111111]"
-                                      >
-                                        <Check className="h-3.5 w-3.5" strokeWidth={1.6} />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setGoalStatus(goal.id, "archived");
-                                          showToast("Goal archived", "default");
-                                        }}
-                                        aria-label="Archive goal"
-                                        title="Archive"
-                                        className="flex h-7 w-7 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-[#111111]"
-                                      >
-                                        <Archive className="h-3.5 w-3.5" strokeWidth={1.5} />
-                                      </button>
-                                    </>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setGoalStatus(goal.id, "active");
-                                        showToast("Goal restored");
-                                      }}
-                                      aria-label="Restore goal"
-                                      title="Restore"
-                                      className="flex h-7 w-7 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-[#111111]"
-                                    >
-                                      <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
-                                    </button>
-                                  )}
-
-                                  <button
-                                    type="button"
-                                    onClick={() => onEditGoal(goal)}
-                                    aria-label="Edit goal"
-                                    className="flex h-7 w-7 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-[#111111]"
-                                  >
-                                    <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    onClick={() => setGoalToDelete(goal)}
-                                    aria-label="Delete goal"
-                                    className="flex h-7 w-7 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-red-600"
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-                                  </button>
+                                <div className="h-[3.5px] w-full overflow-hidden rounded-full bg-neutral-100">
+                                  <motion.div
+                                    initial={false}
+                                    animate={{
+                                      width: `${goal.status === "completed" ? 100 : percent}%`,
+                                    }}
+                                    transition={{ type: "spring", stiffness: 280, damping: 30 }}
+                                    className="h-full rounded-full bg-[#111111]"
+                                  />
                                 </div>
                               </div>
+                            </div>
+                          </div>
+
+                          {/* Spacious bottom action bar — zero wrapping */}
+                          <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-neutral-100 pt-3">
+                            <div className="flex items-center gap-2">
+                              {goal.status === "active" && goal.frequency === "daily" && (
+                                <SpringButton
+                                  variant={doneToday ? "primary" : "secondary"}
+                                  size="xs"
+                                  onClick={() => {
+                                    const done = toggleDailyGoal(goal.id, todayKey);
+                                    showToast(done ? "Kept today" : "Unchecked", "success");
+                                  }}
+                                >
+                                  <Check className="h-3.5 w-3.5" strokeWidth={1.9} />
+                                  {doneToday ? "Done today" : "Check in"}
+                                </SpringButton>
+                              )}
+
+                              {goal.status === "active" && goal.frequency !== "daily" && (
+                                <div className="inline-flex items-center gap-1.5">
+                                  <SpringButton
+                                    variant="secondary"
+                                    size="icon"
+                                    onClick={() => incrementGoal(goal.id, -1)}
+                                    aria-label="Decrease progress"
+                                    className="h-7.5 w-7.5 rounded-full"
+                                  >
+                                    <Minus className="h-3.5 w-3.5" strokeWidth={1.7} />
+                                  </SpringButton>
+                                  <SpringButton
+                                    variant="primary"
+                                    size="xs"
+                                    onClick={() => {
+                                      const finished = incrementGoal(goal.id, 1);
+                                      showToast(
+                                        finished ? "Goal completed" : "Progress updated"
+                                      );
+                                    }}
+                                  >
+                                    <Plus className="h-3.5 w-3.5" strokeWidth={1.85} />
+                                    Log +1
+                                  </SpringButton>
+                                </div>
+                              )}
+
+                              {goal.status !== "active" && (
+                                <SpringButton
+                                  variant="secondary"
+                                  size="xs"
+                                  onClick={() => {
+                                    setGoalStatus(goal.id, "active");
+                                    showToast("Goal restored");
+                                  }}
+                                >
+                                  <RotateCcw className="h-3 w-3" strokeWidth={1.6} />
+                                  Restore
+                                </SpringButton>
+                              )}
+                            </div>
+
+                            {/* Quiet right icon actions */}
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => onEditGoal(goal)}
+                                aria-label="Edit goal"
+                                title="Edit"
+                                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-[#111111]"
+                              >
+                                <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
+                              </button>
+
+                              {goal.status === "active" && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setGoalStatus(goal.id, "archived");
+                                    showToast("Goal archived", "default");
+                                  }}
+                                  aria-label="Archive goal"
+                                  title="Archive"
+                                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-[#111111]"
+                                >
+                                  <Archive className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => setGoalToDelete(goal)}
+                                aria-label="Delete goal"
+                                title="Delete"
+                                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-red-600"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                              </button>
                             </div>
                           </div>
                         </motion.div>

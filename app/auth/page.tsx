@@ -18,6 +18,7 @@ export default function AuthPage() {
 
   const [mode, setMode] = useState<AuthMode>("signup");
   const [name, setName] = useState("");
+  const [birthDate, setBirthDate] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [avatarSeed, setAvatarSeed] = useState<string>("Soren");
@@ -46,6 +47,7 @@ export default function AuthPage() {
           password,
           name: name.trim() || email.split("@")[0] || "Friend",
           avatarSeed,
+          birthDate: birthDate || undefined,
         });
       } else {
         await signIn({ email, password });
@@ -186,22 +188,39 @@ export default function AuthPage() {
                   </SpringButton>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="auth-name"
-                    className="mb-1.5 block text-[12px] font-medium text-neutral-500"
-                  >
-                    First name
-                  </label>
-                  <input
-                    id="auth-name"
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Alex"
-                    className="h-10.5 w-full rounded-xl border border-neutral-200/80 bg-[#FAFAFA] px-3.5 text-[14px] text-[#111111] placeholder:text-neutral-400 transition-colors focus:border-[#111111] focus:bg-white focus:outline-none"
-                  />
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="auth-name"
+                      className="mb-1.5 block text-[12px] font-medium text-neutral-500"
+                    >
+                      First name
+                    </label>
+                    <input
+                      id="auth-name"
+                      type="text"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Your name"
+                      className="h-10.5 w-full rounded-xl border border-neutral-200/80 bg-[#FAFAFA] px-3.5 text-[14px] text-[#111111] placeholder:text-neutral-400 transition-colors focus:border-[#111111] focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="auth-birthdate"
+                      className="mb-1.5 block text-[12px] font-medium text-neutral-500"
+                    >
+                      Birthday <span className="text-neutral-400">(optional)</span>
+                    </label>
+                    <input
+                      id="auth-birthdate"
+                      type="date"
+                      value={birthDate}
+                      onChange={(e) => setBirthDate(e.target.value)}
+                      className="h-10.5 w-full rounded-xl border border-neutral-200/80 bg-[#FAFAFA] px-3 text-[13px] tabular-nums text-[#111111] transition-colors focus:border-[#111111] focus:bg-white focus:outline-none"
+                    />
+                  </div>
                 </div>
               </>
             )}

@@ -3,8 +3,11 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { motion } from "motion/react";
 import {
   ArrowLeft,
+  Bell,
+  Cake,
   Check,
   Cloud,
   Database,
@@ -17,17 +20,28 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { CustomDropdown } from "@/components/ui/CustomDropdown";
 import { SpringButton } from "@/components/ui/SpringButton";
 import { ConfirmModal } from "@/components/modals/ConfirmModal";
 import { useKeep27Store } from "@/lib/useKeep27Store";
 import { useAuth } from "@/lib/useAuth";
 import { usePwa } from "@/components/PwaRegistrar";
 import { useToast } from "@/components/ui/ToastProvider";
-import { AVATAR_SEEDS, cn, getDiceBearUrl } from "@/lib/utils";
+import { AVATAR_SEEDS, cn, getBirthdayInfo, getDiceBearUrl } from "@/lib/utils";
 
 interface SettingsViewProps {
   onBack?: () => void;
 }
+
+const REMINDER_TIMES = [
+  { value: "08:00", label: "8:00 AM · Morning" },
+  { value: "12:30", label: "12:30 PM · Midday" },
+  { value: "18:00", label: "6:00 PM · Evening" },
+  { value: "20:00", label: "8:00 PM · Unwind" },
+  { value: "20:30", label: "8:30 PM · Default" },
+  { value: "21:30", label: "9:30 PM · Night" },
+  { value: "22:30", label: "10:30 PM · Late" },
+];
 
 export function SettingsView({ onBack }: SettingsViewProps) {
   const router = useRouter();
@@ -46,15 +60,27 @@ export function SettingsView({ onBack }: SettingsViewProps) {
 
   const [nameInput, setNameInput] = useState(state.profile.name);
   const [seedInput, setSeedInput] = useState(state.profile.avatarSeed);
+  const [birthDateInput, setBirthDateInput] = useState(state.profile.birthDate ?? "");
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission | "unsupported">("default");
   const [confirmClearSample, setConfirmClearSample] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
 
   useEffect(() => {
     setNameInput(state.profile.name);
     setSeedInput(state.profile.avatarSeed);
-  }, [state.profile.name, state.profile.avatarSeed]);
+    setBirthDateInput(state.profile.birthDate ?? "");
+  }, [state.profile.name, state.profile.avatarSeed, state.profile.birthDate]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      setNotifPermission("unsupported");
+      return;
+    }
+    setNotifPermission(Notification.permission);
+  }, []);
 
   const totalWins = state.entries.reduce((acc, e) => acc + e.wins.length, 0);
+  const birthday = getBirthdayInfo(birthDateInput || state.profile.birthDate);
 
   const handleCycleAvatar = () => {
     const idx = AVATAR_SEEDS.indexOf(
@@ -71,8 +97,72 @@ export function SettingsView({ onBack }: SettingsViewProps) {
     updateProfile({
       name: nameInput.trim() || "Friend",
       avatarSeed: seedInput.trim() || "keep27",
+      birthDate: birthDateInput || undefined,
     });
     showToast("Profile saved");
+  };
+
+  const handleToggleNotifications = async () => {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      showToast("Notifications aren't supported in this browser", "error");
+      return;
+    }
+
+    if (state.profile.reminderEnabled) {
+      updateProfile({ reminderEnabled: false });
+      showToast("Daily reminders paused", "default");
+      return;
+    }
+
+    let perm = Notification.permission;
+    if (perm === "default") {
+      perm = await Notification.requestPermission();
+      setNotifPermission(perm);
+    }
+
+    if (perm === "granted") {
+      updateProfile({
+        reminderEnabled: true,
+        reminderTime: state.profile.reminderTime || "20:30",
+      });
+      showToast("Daily reminders enabled");
+    } else {
+      showToast("Allow notifications in your browser settings", "error");
+    }
+  };
+
+  const handleSendTestNotification = async () => {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      showToast("Notifications aren't supported here", "error");
+      return;
+    }
+    let perm = Notification.permission;
+    if (perm === "default") {
+      perm = await Notification.requestPermission();
+      setNotifPermission(perm);
+    }
+    if (perm !== "granted") {
+      showToast("Notifications are blocked in browser settings", "error");
+      return;
+    }
+
+    try {
+      if ("serviceWorker" in navigator) {
+        const reg = await navigator.serviceWorker.ready;
+        await reg.showNotification("keep27 reminder", {
+          body: `Hey ${state.profile.name || "friend"} — take two quiet minutes to keep today.`,
+          icon: "/icons/icon-192.png",
+        });
+      } else {
+        new Notification("keep27 reminder", {
+          body: `Hey ${state.profile.name || "friend"} — take two quiet minutes to keep today.`,
+          icon: "/icons/icon-192.png",
+        });
+      }
+      showToast("Test notification sent");
+    } catch {
+      showToast("Could not display notification", "error");
+    }
   };
 
   const handleExport = () => {
@@ -90,7 +180,7 @@ export function SettingsView({ onBack }: SettingsViewProps) {
   const handleInstallClick = async () => {
     const outcome = await triggerInstall();
     if (outcome === "accepted") {
-      showToast("keep27 installed");
+      showToast("keep27 added to your home screen");
     } else if (outcome === "dismissed") {
       showToast("Install dismissed", "default");
     }
@@ -122,14 +212,14 @@ export function SettingsView({ onBack }: SettingsViewProps) {
         )}
       </header>
 
-      {/* Install keep27 PWA banner */}
+      {/* Install keep27 banner */}
       {!isStandalone && !state.profile.installBannerDismissed && (
         <section className="k27-card relative rounded-[22px] p-4">
           <button
             type="button"
             onClick={() => updateProfile({ installBannerDismissed: true })}
             aria-label="Dismiss install banner"
-            className="absolute top-3 right-3 flex h-7 w-7 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-[#111111]"
+            className="absolute top-3 right-3 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-[#111111]"
           >
             <X className="h-3.5 w-3.5" strokeWidth={1.5} />
           </button>
@@ -140,15 +230,15 @@ export function SettingsView({ onBack }: SettingsViewProps) {
             </span>
             <div className="min-w-0 flex-1">
               <h2 className="text-[14px] font-semibold tracking-[-0.02em] text-[#111111]">
-                Install keep27
+                Keep keep27 on your home screen
               </h2>
               {canInstall ? (
                 <>
                   <p className="mt-0.5 text-[12.5px] leading-relaxed text-neutral-500">
-                    Add keep27 to your home screen for instant offline access and a full-screen journal.
+                    Open your journal like an everyday app, even when your connection drops.
                   </p>
                   <SpringButton size="sm" className="mt-3" onClick={handleInstallClick}>
-                    Install app
+                    Add to home screen
                   </SpringButton>
                 </>
               ) : isIos ? (
@@ -162,8 +252,9 @@ export function SettingsView({ onBack }: SettingsViewProps) {
                 </p>
               ) : (
                 <p className="mt-1 text-[12.5px] leading-relaxed text-neutral-500">
-                  Use your browser&apos;s menu or address bar install icon to keep{" "}
-                  <span className="font-medium text-[#111111]">keep27</span> offline on your home screen.
+                  Use your browser&apos;s menu or address bar install button to keep{" "}
+                  <span className="font-medium text-[#111111]">keep27</span> right on your home
+                  screen.
                 </p>
               )}
             </div>
@@ -171,7 +262,7 @@ export function SettingsView({ onBack }: SettingsViewProps) {
         </section>
       )}
 
-      {/* Identity & DiceBear Notionists Avatar Switcher */}
+      {/* Identity, Birthday & Avatar Switcher */}
       <section className="k27-card rounded-[22px] p-4">
         <div className="flex items-center gap-3.5">
           <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-neutral-200/80 bg-[#F4F4F5]">
@@ -188,7 +279,7 @@ export function SettingsView({ onBack }: SettingsViewProps) {
             <p className="truncate text-[12px] text-neutral-500">
               {user?.email || `Avatar seed · ${state.profile.avatarSeed}`}
             </p>
-            <div className="mt-2 flex items-center gap-2">
+            <div className="mt-2 flex flex-wrap items-center gap-2">
               <SpringButton variant="secondary" size="xs" onClick={handleCycleAvatar}>
                 <RefreshCw className="h-3 w-3" strokeWidth={1.6} />
                 Cycle avatar
@@ -247,7 +338,7 @@ export function SettingsView({ onBack }: SettingsViewProps) {
                 type="text"
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
-                placeholder="Alex"
+                placeholder="Your name"
                 className="h-9.5 w-full rounded-xl border border-neutral-200/80 bg-[#FAFAFA] px-3 text-[13.5px] text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none"
               />
             </div>
@@ -270,6 +361,33 @@ export function SettingsView({ onBack }: SettingsViewProps) {
             </div>
           </div>
 
+          {/* Date of birth */}
+          <div>
+            <div className="mb-1 flex items-center justify-between">
+              <label
+                htmlFor="profile-birthdate"
+                className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-neutral-500"
+              >
+                <Cake className="h-3.5 w-3.5 text-neutral-400" strokeWidth={1.6} />
+                Date of birth
+              </label>
+              {birthday.valid && (
+                <span className="text-[11px] font-medium text-neutral-500">
+                  {birthday.isToday
+                    ? "Happy Birthday today!"
+                    : `Birthday in ${birthday.daysUntil}d · ${birthday.formattedDate}`}
+                </span>
+              )}
+            </div>
+            <input
+              id="profile-birthdate"
+              type="date"
+              value={birthDateInput}
+              onChange={(e) => setBirthDateInput(e.target.value)}
+              className="h-9.5 w-full rounded-xl border border-neutral-200/80 bg-[#FAFAFA] px-3 text-[13.5px] tabular-nums text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none"
+            />
+          </div>
+
           <div className="flex justify-end">
             <SpringButton type="submit" size="sm">
               <Check className="h-3.5 w-3.5" strokeWidth={1.7} />
@@ -279,7 +397,77 @@ export function SettingsView({ onBack }: SettingsViewProps) {
         </form>
       </section>
 
-      {/* Cloud Sync & Storage */}
+      {/* Daily Reminders & Notifications */}
+      <section className="k27-card rounded-[22px] p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <Bell className="h-4 w-4 text-[#111111]" strokeWidth={1.5} />
+              <h2 className="text-[14px] font-semibold tracking-[-0.02em] text-[#111111]">
+                Daily Reminders
+              </h2>
+            </div>
+            <p className="mt-0.5 text-[12.5px] leading-relaxed text-neutral-500">
+              A gentle nudge to keep your wins, voice note, and birthday wishes.
+            </p>
+          </div>
+
+          {/* Tactile amicro-style toggle switch */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={Boolean(state.profile.reminderEnabled)}
+            aria-label="Enable daily reminders"
+            onClick={handleToggleNotifications}
+            className={cn(
+              "relative inline-flex h-6.5 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors",
+              state.profile.reminderEnabled
+                ? "border-[#111111] bg-[#111111]"
+                : "border-neutral-300 bg-neutral-200/80"
+            )}
+          >
+            <motion.span
+              layout
+              transition={{ type: "spring", stiffness: 520, damping: 32 }}
+              className={cn(
+                "block h-5 w-5 rounded-full bg-white shadow-sm",
+                state.profile.reminderEnabled ? "ml-[21px]" : "ml-[2px]"
+              )}
+            />
+          </button>
+        </div>
+
+        <div className="mt-4 space-y-3 border-t border-neutral-100 pt-3.5">
+          <CustomDropdown
+            label="Reminder time"
+            value={state.profile.reminderTime || "20:30"}
+            options={REMINDER_TIMES}
+            onChange={(val) => {
+              updateProfile({ reminderTime: val });
+              showToast("Reminder time updated", "default");
+            }}
+          />
+
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11.5px] text-neutral-400">
+              {notifPermission === "granted" && "Notifications allowed"}
+              {notifPermission === "denied" && "Blocked in browser settings"}
+              {notifPermission === "default" && "Permission not requested yet"}
+              {notifPermission === "unsupported" && "Not supported in this browser"}
+            </span>
+            <SpringButton
+              variant="secondary"
+              size="xs"
+              onClick={handleSendTestNotification}
+              disabled={notifPermission === "unsupported"}
+            >
+              Send test
+            </SpringButton>
+          </div>
+        </div>
+      </section>
+
+      {/* Journal Backup & Storage */}
       <section className="k27-card rounded-[22px] p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -352,11 +540,11 @@ export function SettingsView({ onBack }: SettingsViewProps) {
               size="sm"
               onClick={() => {
                 restoreSampleData();
-                showToast("Sample data restored", "default");
+                showToast("Sample entries loaded", "default");
               }}
             >
               <Sparkles className="h-3.5 w-3.5" strokeWidth={1.6} />
-              Load Sample Data
+              Try Sample Entries
             </SpringButton>
           )}
         </div>
@@ -377,7 +565,7 @@ export function SettingsView({ onBack }: SettingsViewProps) {
       <ConfirmModal
         open={confirmClearSample}
         title="Clear sample data?"
-        description="This removes the pre-seeded sample entries and goals while keeping anything you wrote or recorded."
+        description="This removes the sample entries and goals while keeping anything you wrote or recorded."
         confirmLabel="Clear sample data"
         onCancel={() => setConfirmClearSample(false)}
         onConfirm={async () => {
@@ -390,7 +578,7 @@ export function SettingsView({ onBack }: SettingsViewProps) {
       <ConfirmModal
         open={confirmSignOut}
         title="Sign out of keep27?"
-        description="Your cloud-synced journal stays safely backed up whenever you sign back in."
+        description="Your journal stays safely backed up whenever you sign back in."
         confirmLabel="Sign out"
         destructive={false}
         onCancel={() => setConfirmSignOut(false)}

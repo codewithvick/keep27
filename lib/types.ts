@@ -64,6 +64,9 @@ export interface Goal {
 export interface UserProfile {
   name: string;
   avatarSeed: string;
+  birthDate?: string; // YYYY-MM-DD
+  reminderEnabled?: boolean;
+  reminderTime?: string; // HH:MM
   customTags: string[];
   installBannerDismissed: boolean;
   seeded: boolean;

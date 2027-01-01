@@ -10,7 +10,7 @@ import {
 import { getFirebaseAuth, getFirebaseDb } from "./firebase";
 import { storageRepository as localRepository } from "./storage";
 import type { Goal, JournalEntry, Keep27Repository, Keep27State, UserProfile, VoiceNote } from "./types";
-import { DEFAULT_TAGS } from "./utils";
+import { DEFAULT_TAGS, extractDisplayName } from "./utils";
 
 function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -36,10 +36,14 @@ async function getAuthHeaders(extra?: Record<string, string>): Promise<Record<st
   }
 }
 
+function getUserCacheKey(uid: string): string {
+  return `keep27_user_cache_${uid}`;
+}
+
 /**
  * Cloud-backed Firestore (entries, goals, profile, voice metadata) +
  * Private Vercel Blob Storage (voice audio clips via authenticated /api/voice) +
- * Local IndexedDB cache for instant offline playback and resilience.
+ * Per-user local cache so accounts stay strictly isolated and fast offline.
  */
 export class FirestoreKeep27Repository implements Keep27Repository {
   private readonly uid: string;
@@ -51,9 +55,28 @@ export class FirestoreKeep27Repository implements Keep27Repository {
     this.uid = uid;
   }
 
+  private loadUserCache(): Keep27State | null {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = window.localStorage.getItem(getUserCacheKey(this.uid));
+      return raw ? (JSON.parse(raw) as Keep27State) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private saveUserCache(state: Keep27State): void {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(getUserCacheKey(this.uid), JSON.stringify(state));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+
   async loadState(): Promise<Keep27State | null> {
     const db = getFirebaseDb();
-    if (!db) return localRepository.loadState();
+    if (!db) return this.loadUserCache();
 
     try {
       const userRef = doc(db, "users", this.uid);
@@ -80,19 +103,32 @@ export class FirestoreKeep27Repository implements Keep27Repository {
         return null;
       }
 
+      const authUser = getFirebaseAuth()?.currentUser;
       const data = userSnap.data() ?? {};
+      const storedName = typeof data.name === "string" ? data.name.trim() : "";
+      const resolvedName =
+        storedName && storedName !== "Alex" && storedName !== "Friend"
+          ? storedName
+          : extractDisplayName(authUser?.displayName, authUser?.email) || storedName || "Friend";
+
       const profile: UserProfile = {
-        name: typeof data.name === "string" && data.name.trim() ? data.name : "Friend",
+        name: resolvedName,
         avatarSeed:
           typeof data.avatarSeed === "string" && data.avatarSeed.trim()
             ? data.avatarSeed
-            : "Soren",
+            : resolvedName,
+        birthDate: typeof data.birthDate === "string" ? data.birthDate : undefined,
+        reminderEnabled: Boolean(data.reminderEnabled),
+        reminderTime:
+          typeof data.reminderTime === "string" && data.reminderTime
+            ? data.reminderTime
+            : "20:30",
         customTags:
           Array.isArray(data.customTags) && data.customTags.length > 0
             ? (data.customTags as string[])
             : [...DEFAULT_TAGS],
         installBannerDismissed: Boolean(data.installBannerDismissed),
-        seeded: data.seeded !== false,
+        seeded: Boolean(data.seeded),
       };
 
       const state: Keep27State = {
@@ -102,15 +138,15 @@ export class FirestoreKeep27Repository implements Keep27Repository {
         voiceNotes,
       };
 
-      void localRepository.saveState(state);
+      this.saveUserCache(state);
       return state;
     } catch {
-      return localRepository.loadState();
+      return this.loadUserCache();
     }
   }
 
   async saveState(state: Keep27State): Promise<void> {
-    await localRepository.saveState(state);
+    this.saveUserCache(state);
 
     const db = getFirebaseDb();
     if (!db) return;
@@ -123,6 +159,9 @@ export class FirestoreKeep27Repository implements Keep27Repository {
         stripUndefined({
           name: state.profile.name,
           avatarSeed: state.profile.avatarSeed,
+          birthDate: state.profile.birthDate || null,
+          reminderEnabled: Boolean(state.profile.reminderEnabled),
+          reminderTime: state.profile.reminderTime || "20:30",
           customTags: state.profile.customTags,
           installBannerDismissed: state.profile.installBannerDismissed,
           seeded: state.profile.seeded,
@@ -178,7 +217,7 @@ export class FirestoreKeep27Repository implements Keep27Repository {
 
       await batch.commit();
     } catch {
-      // Offline writes remain cached locally in IndexedDB & Firestore persistence
+      // Offline writes remain cached locally
     }
   }
 
@@ -187,7 +226,6 @@ export class FirestoreKeep27Repository implements Keep27Repository {
     blob: Blob,
     mimeType?: string
   ): Promise<{ storagePath?: string; downloadUrl?: string }> {
-    // Save locally immediately so playback is instant even offline
     await localRepository.saveAudioBlob(id, blob, mimeType);
 
     const headers = await getAuthHeaders({

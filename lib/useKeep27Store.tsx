@@ -22,6 +22,8 @@ import {
   DEFAULT_TAGS,
   computeOverallStreak,
   createId,
+  extractDisplayName,
+  getBirthdayInfo,
   getPromptForDate,
   toDateKey,
 } from "./utils";
@@ -95,6 +97,23 @@ interface Keep27ContextValue {
 
 const Keep27Context = createContext<Keep27ContextValue | null>(null);
 
+function createCleanState(name: string = "Friend", avatarSeed?: string): Keep27State {
+  return {
+    profile: {
+      name,
+      avatarSeed: avatarSeed || name || "Soren",
+      reminderEnabled: false,
+      reminderTime: "20:30",
+      customTags: [...DEFAULT_TAGS],
+      installBannerDismissed: false,
+      seeded: false,
+    },
+    entries: [],
+    goals: [],
+    voiceNotes: [],
+  };
+}
+
 function ensureEntryForDate(entries: JournalEntry[], dateKey: string): [JournalEntry, JournalEntry[]] {
   const existing = entries.find((e) => e.dateKey === dateKey);
   if (existing) return [existing, entries];
@@ -112,8 +131,8 @@ function ensureEntryForDate(entries: JournalEntry[], dateKey: string): [JournalE
 }
 
 export function Keep27Provider({ children }: { children: React.ReactNode }) {
-  const { user, loading: authLoading } = useAuth();
-  const [state, setState] = useState<Keep27State>(() => createSampleState());
+  const { user, loading: authLoading, configured } = useAuth();
+  const [state, setState] = useState<Keep27State>(() => createCleanState(""));
   const [hydrated, setHydrated] = useState(false);
   const saveTimerRef = useRef<number | null>(null);
   const repoRef = useRef<Keep27Repository>(localRepository);
@@ -121,7 +140,7 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
   const todayKey = useMemo(() => toDateKey(), []);
   const syncMode: "cloud" | "local" = user ? "cloud" : "local";
 
-  // Switch active repository when user auth state changes
+  // Load clean real user state when authenticated; never inject fake "Alex" or sample streaks for signed-up users
   useEffect(() => {
     if (authLoading) return;
     let active = true;
@@ -136,26 +155,48 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
       .loadState()
       .then((loaded) => {
         if (!active) return;
-        if (loaded && loaded.profile) {
-          const hasAnyContent = loaded.entries.length > 0 || loaded.goals.length > 0;
-          if (!hasAnyContent && loaded.profile.seeded) {
-            const sample = createSampleState();
-            const merged: Keep27State = {
+
+        if (user) {
+          const realName = extractDisplayName(user.displayName, user.email);
+          if (loaded && loaded.profile) {
+            const loadedName = loaded.profile.name?.trim();
+            const bestName =
+              loadedName && loadedName !== "Alex" && loadedName !== "Friend"
+                ? loadedName
+                : realName;
+
+            // Automatically strip any accidentally seeded sample rows from a signed-up user's fresh account
+            const cleanEntries = (Array.isArray(loaded.entries) ? loaded.entries : []).filter(
+              (e) => !e.isSample
+            );
+            const cleanGoals = (Array.isArray(loaded.goals) ? loaded.goals : []).filter(
+              (g) => !g.isSample
+            );
+
+            setState({
               profile: {
                 ...loaded.profile,
-                name: loaded.profile.name || user?.displayName || sample.profile.name,
+                name: bestName,
+                avatarSeed: loaded.profile.avatarSeed || bestName,
+                reminderTime: loaded.profile.reminderTime || "20:30",
                 customTags:
                   loaded.profile.customTags?.length > 0
                     ? loaded.profile.customTags
                     : [...DEFAULT_TAGS],
+                seeded: false,
               },
-              entries: sample.entries,
-              goals: sample.goals,
-              voiceNotes: [],
-            };
-            setState(merged);
-            void activeRepo.saveState(merged);
+              entries: cleanEntries,
+              goals: cleanGoals,
+              voiceNotes: Array.isArray(loaded.voiceNotes) ? loaded.voiceNotes : [],
+            });
           } else {
+            const fresh = createCleanState(realName, realName);
+            setState(fresh);
+            void activeRepo.saveState(fresh);
+          }
+        } else if (!configured) {
+          // Local-only mode when Firebase env vars aren't configured
+          if (loaded && loaded.profile) {
             setState({
               profile: {
                 ...loaded.profile,
@@ -168,32 +209,35 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
               goals: Array.isArray(loaded.goals) ? loaded.goals : [],
               voiceNotes: Array.isArray(loaded.voiceNotes) ? loaded.voiceNotes : [],
             });
+          } else {
+            const fresh = createCleanState("Friend", "Soren");
+            setState(fresh);
+            void activeRepo.saveState(fresh);
           }
         } else {
-          const initial = createSampleState();
-          if (user?.displayName) {
-            initial.profile.name = user.displayName;
-          } else if (user?.email) {
-            initial.profile.name = user.email.split("@")[0];
-          }
-          setState(initial);
-          void activeRepo.saveState(initial);
+          setState(createCleanState(""));
         }
+
         setHydrated(true);
       })
       .catch(() => {
         if (!active) return;
+        if (user) {
+          const realName = extractDisplayName(user.displayName, user.email);
+          setState(createCleanState(realName, realName));
+        }
         setHydrated(true);
       });
 
     return () => {
       active = false;
     };
-  }, [user, authLoading]);
+  }, [user, authLoading, configured]);
 
-  // Persist state changes cleanly (debounced batch)
+  // Persist changes cleanly
   useEffect(() => {
     if (!hydrated) return;
+    if (configured && !user) return;
     if (saveTimerRef.current) {
       window.clearTimeout(saveTimerRef.current);
     }
@@ -206,7 +250,67 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
         window.clearTimeout(saveTimerRef.current);
       }
     };
-  }, [state, hydrated]);
+  }, [state, hydrated, configured, user]);
+
+  // Daily reminder & Birthday browser notification scheduler
+  useEffect(() => {
+    if (!hydrated || typeof window === "undefined" || !("Notification" in window)) return;
+    if (Notification.permission !== "granted") return;
+
+    const sendNotif = (title: string, body: string) => {
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.ready
+          .then((reg) => reg.showNotification(title, { body, icon: "/icons/icon-192.png" }))
+          .catch(() => new Notification(title, { body, icon: "/icons/icon-192.png" }));
+      } else {
+        new Notification(title, { body, icon: "/icons/icon-192.png" });
+      }
+    };
+
+    // Birthday wish once per birthday
+    const bday = getBirthdayInfo(state.profile.birthDate);
+    if (bday.valid && bday.isToday) {
+      const bdayFlag = `keep27_bday_notified_${todayKey}`;
+      if (!window.localStorage.getItem(bdayFlag)) {
+        window.localStorage.setItem(bdayFlag, "1");
+        sendNotif(
+          `Happy Birthday, ${state.profile.name || "friend"}!`,
+          "Wishing you a calm, memorable year ahead. Keep a note from today."
+        );
+      }
+    }
+
+    if (!state.profile.reminderEnabled || !state.profile.reminderTime) return;
+
+    const checkReminder = () => {
+      const now = new Date();
+      const currentHHMM = `${String(now.getHours()).padStart(2, "0")}:${String(
+        now.getMinutes()
+      ).padStart(2, "0")}`;
+      const flagKey = `keep27_reminded_${todayKey}_${state.profile.reminderTime}`;
+      if (
+        currentHHMM === state.profile.reminderTime &&
+        !window.localStorage.getItem(flagKey)
+      ) {
+        window.localStorage.setItem(flagKey, "1");
+        sendNotif(
+          "Time to keep today",
+          "Take two quiet minutes to log a win or record a voice note."
+        );
+      }
+    };
+
+    checkReminder();
+    const interval = window.setInterval(checkReminder, 30000);
+    return () => window.clearInterval(interval);
+  }, [
+    hydrated,
+    todayKey,
+    state.profile.birthDate,
+    state.profile.name,
+    state.profile.reminderEnabled,
+    state.profile.reminderTime,
+  ]);
 
   const todayEntry = useMemo(
     () => state.entries.find((e) => e.dateKey === todayKey),

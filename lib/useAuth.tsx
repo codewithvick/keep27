@@ -13,7 +13,7 @@ import {
 } from "firebase/auth";
 import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
 import { getFirebaseAuth, getFirebaseDb, isFirebaseConfigured } from "./firebase";
-import { DEFAULT_TAGS } from "./utils";
+import { DEFAULT_TAGS, extractDisplayName } from "./utils";
 
 interface AuthContextValue {
   user: User | null;
@@ -24,6 +24,7 @@ interface AuthContextValue {
     password: string;
     name: string;
     avatarSeed: string;
+    birthDate?: string;
   }) => Promise<void>;
   signIn: (input: { email: string; password: string }) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
@@ -69,22 +70,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const ensureUserProfileDoc = useCallback(
-    async (u: User, fallbackName?: string, fallbackSeed?: string) => {
+    async (u: User, options?: { name?: string; avatarSeed?: string; birthDate?: string }) => {
       const db = getFirebaseDb();
       if (!db) return;
       const ref = doc(db, "users", u.uid);
       const snap = await getDoc(ref);
+      const resolvedName =
+        options?.name?.trim() || extractDisplayName(u.displayName, u.email);
+      const resolvedSeed =
+        options?.avatarSeed?.trim() || resolvedName || "Soren";
+
       if (!snap.exists()) {
         await setDoc(ref, {
-          name: fallbackName?.trim() || u.displayName || u.email?.split("@")[0] || "Friend",
+          name: resolvedName,
           email: u.email ?? "",
-          avatarSeed: fallbackSeed?.trim() || fallbackName?.trim() || u.displayName || "Soren",
+          avatarSeed: resolvedSeed,
+          ...(options?.birthDate ? { birthDate: options.birthDate } : {}),
+          reminderEnabled: false,
+          reminderTime: "20:30",
           customTags: [...DEFAULT_TAGS],
           installBannerDismissed: false,
-          seeded: true,
+          seeded: false,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
+      } else {
+        // Fix any legacy placeholder name ("Alex" or "Friend") if Google provided a real displayName
+        const existing = snap.data();
+        const existingName = typeof existing?.name === "string" ? existing.name.trim() : "";
+        if (
+          u.displayName &&
+          (!existingName || existingName === "Alex" || existingName === "Friend")
+        ) {
+          await setDoc(
+            ref,
+            {
+              name: extractDisplayName(u.displayName, u.email),
+              updatedAt: new Date().toISOString(),
+            },
+            { merge: true }
+          );
+        }
       }
     },
     []
@@ -96,11 +122,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       password,
       name,
       avatarSeed,
+      birthDate,
     }: {
       email: string;
       password: string;
       name: string;
       avatarSeed: string;
+      birthDate?: string;
     }) => {
       const auth = getFirebaseAuth();
       if (!auth) throw new Error("Firebase is not configured yet.");
@@ -109,7 +137,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (name.trim()) {
           await updateProfile(cred.user, { displayName: name.trim() });
         }
-        await ensureUserProfileDoc(cred.user, name, avatarSeed);
+        await ensureUserProfileDoc(cred.user, { name, avatarSeed, birthDate });
       } catch (err) {
         throw friendlyAuthError(err);
       }
@@ -117,16 +145,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [ensureUserProfileDoc]
   );
 
-  const signIn = useCallback(async ({ email, password }: { email: string; password: string }) => {
-    const auth = getFirebaseAuth();
-    if (!auth) throw new Error("Firebase is not configured yet.");
-    try {
-      const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-      await ensureUserProfileDoc(cred.user);
-    } catch (err) {
-      throw friendlyAuthError(err);
-    }
-  }, [ensureUserProfileDoc]);
+  const signIn = useCallback(
+    async ({ email, password }: { email: string; password: string }) => {
+      const auth = getFirebaseAuth();
+      if (!auth) throw new Error("Firebase is not configured yet.");
+      try {
+        const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+        await ensureUserProfileDoc(cred.user);
+      } catch (err) {
+        throw friendlyAuthError(err);
+      }
+    },
+    [ensureUserProfileDoc]
+  );
 
   const signInWithGoogle = useCallback(async () => {
     const auth = getFirebaseAuth();
@@ -134,7 +165,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const provider = new GoogleAuthProvider();
       const cred = await signInWithPopup(auth, provider);
-      await ensureUserProfileDoc(cred.user);
+      await ensureUserProfileDoc(cred.user, {
+        name: extractDisplayName(cred.user.displayName, cred.user.email),
+        avatarSeed: extractDisplayName(cred.user.displayName, cred.user.email),
+      });
     } catch (err) {
       throw friendlyAuthError(err);
     }

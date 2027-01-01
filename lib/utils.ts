@@ -206,3 +206,61 @@ export function computeOverallStreak(entries: JournalEntry[], goals: Goal[]): nu
 export function cn(...classes: Array<string | false | null | undefined>): string {
   return classes.filter(Boolean).join(" ");
 }
+
+export function extractDisplayName(
+  displayName?: string | null,
+  email?: string | null
+): string {
+  const cleaned = displayName?.trim();
+  if (cleaned) {
+    return cleaned.split(/\s+/)[0] || cleaned;
+  }
+  if (email && email.includes("@")) {
+    const prefix = email.split("@")[0].replace(/[._-]+/g, " ").trim();
+    if (prefix) {
+      return prefix.charAt(0).toUpperCase() + prefix.slice(1);
+    }
+  }
+  return "Friend";
+}
+
+export function getBirthdayInfo(birthDate?: string): {
+  valid: boolean;
+  isToday: boolean;
+  daysUntil: number;
+  turningAge?: number;
+  formattedDate?: string;
+} {
+  if (!birthDate || !/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) {
+    return { valid: false, isToday: false, daysUntil: -1 };
+  }
+  const [y, m, d] = birthDate.split("-").map(Number);
+  if (!y || !m || !d) return { valid: false, isToday: false, daysUntil: -1 };
+
+  const now = new Date();
+  const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const isToday = now.getMonth() + 1 === m && now.getDate() === d;
+
+  let nextBday = new Date(now.getFullYear(), m - 1, d);
+  if (nextBday < todayMid) {
+    nextBday = new Date(now.getFullYear() + 1, m - 1, d);
+  }
+  const diffMs = nextBday.getTime() - todayMid.getTime();
+  const daysUntil = Math.round(diffMs / (1000 * 60 * 60 * 24));
+  const turningAge =
+    y > 1900 && y <= now.getFullYear() ? nextBday.getFullYear() - y : undefined;
+
+  const formattedDate = new Date(2000, m - 1, d).toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+  });
+
+  return {
+    valid: true,
+    isToday,
+    daysUntil,
+    turningAge,
+    formattedDate,
+  };
+}
+
