@@ -7,14 +7,7 @@ import {
   setDoc,
   writeBatch,
 } from "firebase/firestore";
-import {
-  deleteObject,
-  getBlob,
-  getDownloadURL,
-  ref as storageRef,
-  uploadBytes,
-} from "firebase/storage";
-import { getFirebaseDb, getFirebaseStorage } from "./firebase";
+import { getFirebaseAuth, getFirebaseDb } from "./firebase";
 import { storageRepository as localRepository } from "./storage";
 import type { Goal, JournalEntry, Keep27Repository, Keep27State, UserProfile, VoiceNote } from "./types";
 import { DEFAULT_TAGS } from "./utils";
@@ -29,9 +22,24 @@ function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<strin
   return out;
 }
 
+async function getAuthHeaders(extra?: Record<string, string>): Promise<Record<string, string> | null> {
+  const user = getFirebaseAuth()?.currentUser;
+  if (!user) return null;
+  try {
+    const token = await user.getIdToken();
+    return {
+      Authorization: `Bearer ${token}`,
+      ...extra,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Cloud-backed Firestore + Firebase Storage repository with local IndexedDB cache
- * for instant offline reads and audio playback.
+ * Cloud-backed Firestore (entries, goals, profile, voice metadata) +
+ * Private Vercel Blob Storage (voice audio clips via authenticated /api/voice) +
+ * Local IndexedDB cache for instant offline playback and resilience.
  */
 export class FirestoreKeep27Repository implements Keep27Repository {
   private readonly uid: string;
@@ -94,7 +102,6 @@ export class FirestoreKeep27Repository implements Keep27Repository {
         voiceNotes,
       };
 
-      // Cache locally for fast offline fallback
       void localRepository.saveState(state);
       return state;
     } catch {
@@ -103,7 +110,6 @@ export class FirestoreKeep27Repository implements Keep27Repository {
   }
 
   async saveState(state: Keep27State): Promise<void> {
-    // Always persist local cache first
     await localRepository.saveState(state);
 
     const db = getFirebaseDb();
@@ -125,7 +131,6 @@ export class FirestoreKeep27Repository implements Keep27Repository {
         { merge: true }
       );
 
-      // Sync entries
       const nextEntryIds = new Set<string>();
       for (const entry of state.entries) {
         nextEntryIds.add(entry.id);
@@ -141,7 +146,6 @@ export class FirestoreKeep27Repository implements Keep27Repository {
       }
       this.knownEntryIds = nextEntryIds;
 
-      // Sync goals
       const nextGoalIds = new Set<string>();
       for (const goal of state.goals) {
         nextGoalIds.add(goal.id);
@@ -157,7 +161,6 @@ export class FirestoreKeep27Repository implements Keep27Repository {
       }
       this.knownGoalIds = nextGoalIds;
 
-      // Sync voice note metadata
       const nextVoiceIds = new Set<string>();
       for (const vn of state.voiceNotes) {
         nextVoiceIds.add(vn.id);
@@ -175,7 +178,7 @@ export class FirestoreKeep27Repository implements Keep27Repository {
 
       await batch.commit();
     } catch {
-      // Offline writes are safely kept in local IndexedDB & Firestore local persistence
+      // Offline writes remain cached locally in IndexedDB & Firestore persistence
     }
   }
 
@@ -187,17 +190,22 @@ export class FirestoreKeep27Repository implements Keep27Repository {
     // Save locally immediately so playback is instant even offline
     await localRepository.saveAudioBlob(id, blob, mimeType);
 
-    const storage = getFirebaseStorage();
-    if (!storage) return {};
+    const headers = await getAuthHeaders({
+      "Content-Type": mimeType || blob.type || "audio/webm",
+    });
+    if (!headers) return {};
 
     try {
-      const path = `users/${this.uid}/audio/${id}`;
-      const ref = storageRef(storage, path);
-      await uploadBytes(ref, blob, {
-        contentType: mimeType || blob.type || "audio/webm",
+      const res = await fetch(`/api/voice?id=${encodeURIComponent(id)}`, {
+        method: "POST",
+        headers,
+        body: blob,
       });
-      const downloadUrl = await getDownloadURL(ref);
-      return { storagePath: path, downloadUrl };
+      if (!res.ok) return {};
+      const data = (await res.json()) as { storagePath?: string };
+      return {
+        storagePath: data.storagePath || `users/${this.uid}/audio/${id}`,
+      };
     } catch {
       return {};
     }
@@ -207,28 +215,19 @@ export class FirestoreKeep27Repository implements Keep27Repository {
     const cached = await localRepository.getAudioBlob(id, note);
     if (cached) return cached;
 
-    const storage = getFirebaseStorage();
-    if (!storage) return null;
+    const headers = await getAuthHeaders();
+    if (!headers) return null;
 
     try {
-      const path = note?.storagePath || `users/${this.uid}/audio/${id}`;
-      const ref = storageRef(storage, path);
-      const blob = await getBlob(ref);
+      const res = await fetch(`/api/voice?id=${encodeURIComponent(id)}`, {
+        method: "GET",
+        headers,
+      });
+      if (!res.ok) return null;
+      const blob = await res.blob();
       await localRepository.saveAudioBlob(id, blob, note?.mimeType);
       return blob;
     } catch {
-      if (note?.downloadUrl) {
-        try {
-          const res = await fetch(note.downloadUrl);
-          if (res.ok) {
-            const blob = await res.blob();
-            await localRepository.saveAudioBlob(id, blob, note.mimeType);
-            return blob;
-          }
-        } catch {
-          return null;
-        }
-      }
       return null;
     }
   }
@@ -241,11 +240,14 @@ export class FirestoreKeep27Repository implements Keep27Repository {
       void deleteDoc(doc(db, "users", this.uid, "voiceNotes", id)).catch(() => {});
     }
 
-    const storage = getFirebaseStorage();
-    if (!storage) return;
+    const headers = await getAuthHeaders();
+    if (!headers) return;
+
     try {
-      const path = storagePath || `users/${this.uid}/audio/${id}`;
-      await deleteObject(storageRef(storage, path));
+      await fetch(`/api/voice?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        headers,
+      });
     } catch {
       // Already removed or offline
     }

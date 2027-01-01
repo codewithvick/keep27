@@ -286,6 +286,18 @@ export default function AuthPage() {
             </svg>
             Continue with Google
           </SpringButton>
+
+          <p className="mt-4 text-center text-[11.5px] leading-relaxed text-neutral-400">
+            Private by default. By continuing, you agree to our{" "}
+            <Link href="/terms" className="text-neutral-600 underline underline-offset-2 hover:text-[#111111]">
+              Terms
+            </Link>{" "}
+            and{" "}
+            <Link href="/privacy" className="text-neutral-600 underline underline-offset-2 hover:text-[#111111]">
+              Privacy Policy
+            </Link>
+            .
+          </p>
         </motion.div>
       </main>
     </div>

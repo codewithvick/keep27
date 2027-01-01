@@ -550,12 +550,18 @@ export default function LandingPage() {
       <footer className="border-t border-neutral-200/70 py-8">
         <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-4 px-4 text-[12.5px] text-neutral-500 sm:flex-row sm:px-6">
           <BrandMark size={22} />
-          <div className="flex items-center gap-5">
+          <div className="flex flex-wrap items-center justify-center gap-5">
             <Link href="/auth" className="hover:text-[#111111]">
               Sign up
             </Link>
             <Link href="/app" className="hover:text-[#111111]">
               Journal
+            </Link>
+            <Link href="/privacy" className="hover:text-[#111111]">
+              Privacy
+            </Link>
+            <Link href="/terms" className="hover:text-[#111111]">
+              Terms
             </Link>
             <span>© {new Date().getFullYear()} keep27</span>
           </div>

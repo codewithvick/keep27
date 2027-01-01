@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -361,8 +362,16 @@ export function SettingsView({ onBack }: SettingsViewProps) {
         </div>
       </section>
 
-      <footer className="pb-2 text-center text-[11.5px] text-neutral-400">
-        keep27 · Minimalist daily journal, voice notes &amp; goal keeper
+      <footer className="flex items-center justify-center gap-4 pb-2 text-[11.5px] text-neutral-400">
+        <span>keep27</span>
+        <span>·</span>
+        <Link href="/privacy" className="hover:text-[#111111]">
+          Privacy Policy
+        </Link>
+        <span>·</span>
+        <Link href="/terms" className="hover:text-[#111111]">
+          Terms
+        </Link>
       </footer>
 
       <ConfirmModal
