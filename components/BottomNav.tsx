@@ -45,15 +45,16 @@ export function BottomNav({ activeTab, onTabChange, onQuickAction }: BottomNavPr
         onClick={() => onTabChange(tab.id)}
         aria-current={isActive ? "page" : undefined}
         className={cn(
-          "relative flex h-[52px] flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-full px-2 text-[10.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/15",
-          isActive ? "text-[#111111]" : "text-neutral-400 hover:text-neutral-700"
+          "relative flex h-12 flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-full px-2 text-[10.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/15",
+          isActive ? "text-neutral-950" : "text-neutral-400 hover:text-neutral-700"
         )}
       >
         {isActive && (
           <motion.span
             layoutId="bottom-nav-active-pill"
             transition={{ type: "spring", stiffness: 520, damping: 36 }}
-            className="absolute inset-0 rounded-full bg-neutral-100"
+            style={{ backgroundColor: "#ECECEE" }}
+            className="absolute inset-0 rounded-full"
           />
         )}
         <Icon className="relative z-10 h-[18px] w-[18px]" strokeWidth={isActive ? 1.9 : 1.5} />
@@ -63,10 +64,16 @@ export function BottomNav({ activeTab, onTabChange, onQuickAction }: BottomNavPr
   };
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md bg-gradient-to-t from-[#FAFAFA] via-[#FAFAFA]/85 to-transparent px-4 pt-5 pb-[max(0.85rem,env(safe-area-inset-bottom))]">
+    <div
+      style={{
+        background:
+          "linear-gradient(to top, #FAFAFA 42%, rgba(250, 250, 250, 0.88) 72%, rgba(250, 250, 250, 0) 100%)",
+      }}
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md px-4 pt-6 pb-[max(0.9rem,env(safe-area-inset-bottom))]"
+    >
       <nav
         aria-label="Primary navigation"
-        className="pointer-events-auto flex items-center gap-1 rounded-full border border-neutral-200/90 bg-white/95 p-1 shadow-[0_12px_32px_-8px_rgba(17,17,17,0.12),0_2px_6px_rgba(17,17,17,0.04)] backdrop-blur-md"
+        className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white p-1.5 shadow-[0_10px_30px_-8px_rgba(17,17,17,0.14),0_2px_6px_rgba(17,17,17,0.04)]"
       >
         {LEFT_TABS.map(renderTab)}
 
@@ -77,9 +84,15 @@ export function BottomNav({ activeTab, onTabChange, onQuickAction }: BottomNavPr
           whileHover={{ scale: 1.04 }}
           whileTap={{ scale: 0.92 }}
           transition={{ type: "spring", stiffness: 520, damping: 28 }}
-          className="mx-1 flex h-[46px] w-[46px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#111111] text-[#FAFAFA] shadow-[0_4px_12px_rgba(17,17,17,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30"
+          style={{
+            width: 48,
+            height: 48,
+            backgroundColor: "#111111",
+            color: "#FAFAFA",
+          }}
+          className="mx-0.5 flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-full bg-neutral-950 text-white shadow-[0_4px_14px_rgba(17,17,17,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30"
         >
-          <Plus className="h-5 w-5" strokeWidth={1.8} />
+          <Plus className="h-5 w-5" strokeWidth={1.9} />
         </motion.button>
 
         {RIGHT_TABS.map(renderTab)}
