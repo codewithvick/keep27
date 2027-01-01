@@ -15,6 +15,7 @@ import { GoalSheet } from "@/components/modals/GoalSheet";
 import { JournalSheet } from "@/components/modals/JournalSheet";
 import { VoiceRecordSheet } from "@/components/modals/VoiceRecordSheet";
 import { OnboardingModal } from "@/components/modals/OnboardingModal";
+import { UpgradeProSheet } from "@/components/modals/UpgradeProSheet";
 import { useAuth } from "@/lib/useAuth";
 import { useKeep27Store } from "@/lib/useKeep27Store";
 import { useToast } from "@/components/ui/ToastProvider";
@@ -50,6 +51,8 @@ export default function AppWorkspacePage() {
 
   const [voiceSheetOpen, setVoiceSheetOpen] = useState(false);
   const [voiceDateKey, setVoiceDateKey] = useState<string>(todayKey);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const isPro = state.profile.plan === "pro";
 
   const winInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -113,6 +116,7 @@ export default function AppWorkspacePage() {
                   onOpenVoiceSheet={() => openVoiceForDate(todayKey)}
                   onOpenJournalSheet={openJournalForToday}
                   onOpenGoalSheet={openNewGoal}
+                  onOpenUpgrade={() => setUpgradeOpen(true)}
                 />
               )}
 
@@ -164,9 +168,26 @@ export default function AppWorkspacePage() {
         onClose={() => setVoiceSheetOpen(false)}
         dateKey={voiceDateKey}
         usedForDate={state.voiceNotes.filter((v) => v.dateKey === voiceDateKey).length}
+        isPro={isPro}
+        onOpenUpgrade={() => setUpgradeOpen(true)}
         onSave={async (payload) => {
           await addVoiceNote(payload);
           showToast("Voice note saved");
+        }}
+      />
+
+      <UpgradeProSheet
+        open={upgradeOpen}
+        onClose={() => setUpgradeOpen(false)}
+        plan={state.profile.plan}
+        proRequestedAt={state.profile.proRequestedAt}
+        proBillingCycle={state.profile.proBillingCycle}
+        onRequestPro={(cycle) => {
+          updateProfile({
+            proRequestedAt: new Date().toISOString(),
+            proBillingCycle: cycle,
+          });
+          showToast("Pro upgrade requested");
         }}
       />
 

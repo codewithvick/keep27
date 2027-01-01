@@ -7,9 +7,10 @@ service cloud.firestore {
     // Assumed Data Model
     // ===============================================================
     //
-    // This security rules file assumes strict per-user ownership with no
-    // public or cross-user read/write access. All data is scoped under
-    // /users/{userId} where userId == request.auth.uid.
+    // This security rules file enforces strict per-user ownership for all
+    // journal data, with read-only visibility and scoped Pro-plan management
+    // granted exclusively to the verified founder HQ admin account
+    // (kingsleyv350@gmail.com). No public or cross-user access is allowed.
     //
     // Collection: users
     // Document ID: {userId} (Firebase Auth UID)
@@ -24,6 +25,9 @@ service cloud.firestore {
     //   - reminderEnabled: bool (optional)
     //   - reminderTime: string | null (optional, HH:MM 24-hour time or empty string)
     //   - onboardingCompleted: bool (optional)
+    //   - plan: string | null (optional, in ['free', 'pro']; non-admins cannot set 'pro' or modify once set)
+    //   - proRequestedAt: string | timestamp | null (optional, ISO 8601 string <= 64 chars, timestamp, or empty string)
+    //   - proBillingCycle: string | null (optional, in ['monthly', 'yearly'], or empty string)
     //   - createdAt: timestamp (optional, immutable once set; must equal request.time on create)
     //   - updatedAt: timestamp | string (optional, ISO 8601 string <= 64 chars or timestamp)
     //
@@ -86,6 +90,14 @@ service cloud.firestore {
 
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isHqAdmin() {
+      return isAuthenticated() &&
+        'email' in request.auth.token &&
+        request.auth.token.email == 'kingsleyv350@gmail.com' &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email_verified == true;
     }
 
     function hasRequiredFields(data, fields) {
@@ -173,6 +185,26 @@ service cloud.firestore {
         (field in request.resource.data && request.resource.data[field] == resource.data[field]);
     }
 
+    function isFreeOrUnsetPlan(data) {
+      return !('plan' in data) || data.plan == null || data.plan == 'free';
+    }
+
+    function isPlanUnchangedForOwner() {
+      return !('plan' in resource.data)
+        ? isFreeOrUnsetPlan(request.resource.data)
+        : ('plan' in request.resource.data && request.resource.data.plan == resource.data.plan);
+    }
+
+    function isAdminPlanUpdate() {
+      return isHqAdmin() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'plan',
+          'proRequestedAt',
+          'proBillingCycle',
+          'updatedAt'
+        ]);
+    }
+
     // ===============================================================
     // Domain Validators (Called in both create and update rules)
     // ===============================================================
@@ -189,6 +221,9 @@ service cloud.firestore {
           'reminderEnabled',
           'reminderTime',
           'onboardingCompleted',
+          'plan',
+          'proRequestedAt',
+          'proBillingCycle',
           'createdAt',
           'updatedAt'
         ]) &&
@@ -209,6 +244,9 @@ service cloud.firestore {
         (!('reminderEnabled' in data) || data.reminderEnabled is bool) &&
         (!('reminderTime' in data) || data.reminderTime == null || data.reminderTime == '' || isValidTimeString(data.reminderTime)) &&
         (!('onboardingCompleted' in data) || data.onboardingCompleted is bool) &&
+        (!('plan' in data) || data.plan == null || (data.plan is string && data.plan in ['free', 'pro'])) &&
+        (!('proRequestedAt' in data) || data.proRequestedAt == null || data.proRequestedAt == '' || isValidTimestampOrDateString(data.proRequestedAt)) &&
+        (!('proBillingCycle' in data) || data.proBillingCycle == null || data.proBillingCycle == '' || (data.proBillingCycle is string && data.proBillingCycle in ['monthly', 'yearly'])) &&
         (!('createdAt' in data) || data.createdAt is timestamp) &&
         (!('updatedAt' in data) || isValidTimestampOrDateString(data.updatedAt));
     }
@@ -337,19 +375,23 @@ service cloud.firestore {
     // ===============================================================
 
     match /users/{userId} {
-      // Strictly owner-only read/write (profile contains private PII such as email)
-      allow read: if isOwner(userId);
+      // Owner or verified HQ admin can read profiles (regular users cannot read other users' PII)
+      allow read: if isOwner(userId) || isHqAdmin();
       allow create: if isOwner(userId) &&
         isValidUserProfile(request.resource.data) &&
-        (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time);
-      allow update: if isOwner(userId) &&
-        isValidUserProfile(request.resource.data) &&
-        isImmutableUserCreatedAt();
+        (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time) &&
+        (isFreeOrUnsetPlan(request.resource.data) || isHqAdmin());
+      allow update: if isValidUserProfile(request.resource.data) &&
+        isImmutableUserCreatedAt() &&
+        (
+          (isOwner(userId) && (isPlanUnchangedForOwner() || isHqAdmin())) ||
+          isAdminPlanUpdate()
+        );
       allow delete: if isOwner(userId);
 
-      // Daily journal entries
+      // Daily journal entries (HQ admin read-only; writes strictly owner-only)
       match /entries/{entryId} {
-        allow read: if isOwner(userId);
+        allow read: if isOwner(userId) || isHqAdmin();
         allow create: if isOwner(userId) &&
           isValidJournalEntry(request.resource.data, entryId);
         allow update: if isOwner(userId) &&
@@ -358,9 +400,9 @@ service cloud.firestore {
         allow delete: if isOwner(userId);
       }
 
-      // User goals
+      // User goals (HQ admin read-only; writes strictly owner-only)
       match /goals/{goalId} {
-        allow read: if isOwner(userId);
+        allow read: if isOwner(userId) || isHqAdmin();
         allow create: if isOwner(userId) &&
           isValidGoal(request.resource.data, goalId);
         allow update: if isOwner(userId) &&
@@ -369,9 +411,9 @@ service cloud.firestore {
         allow delete: if isOwner(userId);
       }
 
-      // Voice journal note metadata
+      // Voice journal note metadata (HQ admin read-only; writes strictly owner-only)
       match /voiceNotes/{voiceNoteId} {
-        allow read: if isOwner(userId);
+        allow read: if isOwner(userId) || isHqAdmin();
         allow create: if isOwner(userId) &&
           isValidVoiceNote(request.resource.data, userId, voiceNoteId);
         allow update: if isOwner(userId) &&

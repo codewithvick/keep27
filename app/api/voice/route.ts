@@ -1,11 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { del, get, list, put } from "@vercel/blob";
+import { HQ_ADMIN_EMAIL, MAX_DAILY_VOICE_NOTES, PRO_DAILY_VOICE_NOTES } from "@/lib/utils";
 
 const MAX_AUDIO_BYTES = 4_500_000; // 4.5 MB ceiling
-const MAX_DAILY_UPLOADS = 5;
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]{3,80}$/;
 
-async function verifyFirebaseUser(req: NextRequest): Promise<string | null> {
+interface VerifiedUser {
+  uid: string;
+  email: string;
+  emailVerified: boolean;
+  token: string;
+}
+
+async function verifyFirebaseUser(req: NextRequest): Promise<VerifiedUser | null> {
   const authHeader = req.headers.get("authorization") || "";
   const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
   const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
@@ -22,11 +29,43 @@ async function verifyFirebaseUser(req: NextRequest): Promise<string | null> {
       }
     );
     if (!res.ok) return null;
-    const data = (await res.json()) as { users?: Array<{ localId?: string }> };
-    const uid = data.users?.[0]?.localId;
-    return typeof uid === "string" && uid.length > 0 ? uid : null;
+    const data = (await res.json()) as {
+      users?: Array<{ localId?: string; email?: string; emailVerified?: boolean }>;
+    };
+    const u = data.users?.[0];
+    if (!u?.localId) return null;
+    return {
+      uid: u.localId,
+      email: (u.email || "").toLowerCase(),
+      emailVerified: Boolean(u.emailVerified),
+      token,
+    };
   } catch {
     return null;
+  }
+}
+
+async function isUserPro(user: VerifiedUser): Promise<boolean> {
+  if (user.email === HQ_ADMIN_EMAIL && user.emailVerified) return true;
+  const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+  if (!projectId) return false;
+  try {
+    const res = await fetch(
+      `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        projectId
+      )}/databases/(default)/documents/users/${encodeURIComponent(user.uid)}`,
+      {
+        headers: { Authorization: `Bearer ${user.token}` },
+        cache: "no-store",
+      }
+    );
+    if (!res.ok) return false;
+    const docData = (await res.json()) as {
+      fields?: { plan?: { stringValue?: string } };
+    };
+    return docData.fields?.plan?.stringValue === "pro";
+  } catch {
+    return false;
   }
 }
 
@@ -36,13 +75,13 @@ function getValidatedPathname(uid: string, rawId: string | null): string | null 
 }
 
 export async function POST(req: NextRequest) {
-  const uid = await verifyFirebaseUser(req);
-  if (!uid) {
+  const user = await verifyFirebaseUser(req);
+  if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const voiceId = req.nextUrl.searchParams.get("id");
-  const pathname = getValidatedPathname(uid, voiceId);
+  const pathname = getValidatedPathname(user.uid, voiceId);
   if (!pathname) {
     return NextResponse.json({ error: "Invalid voice note ID" }, { status: 400 });
   }
@@ -58,16 +97,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Audio size out of bounds" }, { status: 413 });
   }
 
-  // Enforce per-user daily upload cap (3 voice notes per day)
+  // Enforce per-user daily upload cap (5/day on Free, 50/day on Pro)
   const dayMatch = voiceId?.match(/^voice_(\d{8})_/);
   if (dayMatch) {
-    const dayPrefix = `users/${uid}/audio/voice_${dayMatch[1]}_`;
+    const pro = await isUserPro(user);
+    const dailyCap = pro ? PRO_DAILY_VOICE_NOTES : MAX_DAILY_VOICE_NOTES;
+    const dayPrefix = `users/${user.uid}/audio/voice_${dayMatch[1]}_`;
     try {
-      const existing = await list({ prefix: dayPrefix, limit: MAX_DAILY_UPLOADS + 1 });
+      const existing = await list({ prefix: dayPrefix, limit: dailyCap + 1 });
       const alreadyExists = existing.blobs.some((b) => b.pathname === pathname);
-      if (!alreadyExists && existing.blobs.length >= MAX_DAILY_UPLOADS) {
+      if (!alreadyExists && existing.blobs.length >= dailyCap) {
         return NextResponse.json(
-          { error: `Daily limit reached (${MAX_DAILY_UPLOADS} voice notes per day)` },
+          { error: `Daily limit reached (${dailyCap} voice notes per day)` },
           { status: 429 }
         );
       }
@@ -93,13 +134,13 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  const uid = await verifyFirebaseUser(req);
-  if (!uid) {
+  const user = await verifyFirebaseUser(req);
+  if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const voiceId = req.nextUrl.searchParams.get("id");
-  const pathname = getValidatedPathname(uid, voiceId);
+  const pathname = getValidatedPathname(user.uid, voiceId);
   if (!pathname) {
     return NextResponse.json({ error: "Invalid voice note ID" }, { status: 400 });
   }
@@ -123,13 +164,13 @@ export async function GET(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const uid = await verifyFirebaseUser(req);
-  if (!uid) {
+  const user = await verifyFirebaseUser(req);
+  if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const voiceId = req.nextUrl.searchParams.get("id");
-  const pathname = getValidatedPathname(uid, voiceId);
+  const pathname = getValidatedPathname(user.uid, voiceId);
   if (!pathname) {
     return NextResponse.json({ error: "Invalid voice note ID" }, { status: 400 });
   }

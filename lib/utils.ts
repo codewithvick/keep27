@@ -2,8 +2,16 @@ import type { Goal, JournalEntry } from "./types";
 
 export const DEFAULT_TAGS = ["Work", "Health", "Learning", "Personal"] as const;
 
+export const HQ_ADMIN_EMAIL = "kingsleyv350@gmail.com";
+
+export function isHqAdminEmail(email?: string | null): boolean {
+  return Boolean(email && email.trim().toLowerCase() === HQ_ADMIN_EMAIL);
+}
+
 export const MAX_DAILY_VOICE_NOTES = 5;
-export const MAX_VOICE_DURATION_SEC = 120; // 2 minutes max per clip
+export const PRO_DAILY_VOICE_NOTES = 50;
+export const MAX_VOICE_DURATION_SEC = 120; // 2 minutes max per clip on Free
+export const PRO_VOICE_DURATION_SEC = 300; // 5 minutes max per clip on Pro
 
 export const AVATAR_SEEDS = [
   "Aria",

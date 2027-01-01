@@ -5,12 +5,19 @@ import { motion } from "motion/react";
 import { AlertCircle, Check, Mic, Pause, Play, RotateCcw, Square } from "lucide-react";
 import { SpringButton } from "@/components/ui/SpringButton";
 import { ensureUniversalAudioBlob } from "@/lib/audioFormat";
-import { MAX_DAILY_VOICE_NOTES, MAX_VOICE_DURATION_SEC, formatDuration } from "@/lib/utils";
+import {
+  MAX_DAILY_VOICE_NOTES,
+  MAX_VOICE_DURATION_SEC,
+  PRO_DAILY_VOICE_NOTES,
+  PRO_VOICE_DURATION_SEC,
+  formatDuration,
+} from "@/lib/utils";
 
 interface VoiceRecorderProps {
   dateKey: string;
   usedForDate?: number;
   maxPerDay?: number;
+  isPro?: boolean;
   onSave: (payload: {
     dateKey: string;
     title: string;
@@ -21,6 +28,7 @@ interface VoiceRecorderProps {
     waveform: number[];
   }) => Promise<void>;
   onCancel?: () => void;
+  onOpenUpgrade?: () => void;
 }
 
 function pickSupportedMimeType(): string {
@@ -63,11 +71,15 @@ function downsampleWaveform(samples: number[], bars: number = 32): number[] {
 export function VoiceRecorder({
   dateKey,
   usedForDate = 0,
-  maxPerDay = MAX_DAILY_VOICE_NOTES,
+  maxPerDay,
+  isPro = false,
   onSave,
   onCancel,
+  onOpenUpgrade,
 }: VoiceRecorderProps) {
-  const remainingToday = Math.max(0, maxPerDay - usedForDate);
+  const effectiveMaxPerDay = maxPerDay ?? (isPro ? PRO_DAILY_VOICE_NOTES : MAX_DAILY_VOICE_NOTES);
+  const effectiveMaxDurationSec = isPro ? PRO_VOICE_DURATION_SEC : MAX_VOICE_DURATION_SEC;
+  const remainingToday = Math.max(0, effectiveMaxPerDay - usedForDate);
   const limitReached = remainingToday <= 0;
 
   const [phase, setPhase] = useState<"idle" | "recording" | "paused" | "review">("idle");
@@ -206,7 +218,7 @@ export function VoiceRecorder({
       timerRef.current = window.setInterval(() => {
         elapsedRef.current += 1;
         setElapsedSec(elapsedRef.current);
-        if (elapsedRef.current >= MAX_VOICE_DURATION_SEC) {
+        if (elapsedRef.current >= effectiveMaxDurationSec) {
           const activeRec = mediaRecorderRef.current;
           if (activeRec && activeRec.state !== "inactive") {
             activeRec.stop();
@@ -241,7 +253,7 @@ export function VoiceRecorder({
       timerRef.current = window.setInterval(() => {
         elapsedRef.current += 1;
         setElapsedSec(elapsedRef.current);
-        if (elapsedRef.current >= MAX_VOICE_DURATION_SEC) {
+        if (elapsedRef.current >= effectiveMaxDurationSec) {
           const activeRec = mediaRecorderRef.current;
           if (activeRec && activeRec.state !== "inactive") {
             activeRec.stop();
@@ -360,9 +372,21 @@ export function VoiceRecorder({
         </p>
         <p className="mt-1 text-center text-[11.5px] tabular-nums text-neutral-400">
           {limitReached && phase === "idle"
-            ? `${maxPerDay}/${maxPerDay} free voice notes used today · Unlimited with keep27 Pro (coming soon)`
-            : `${remainingToday} of ${maxPerDay} free voice notes left today · max ${formatDuration(MAX_VOICE_DURATION_SEC)}`}
+            ? `${effectiveMaxPerDay}/${effectiveMaxPerDay} free voice notes used today`
+            : isPro
+            ? `keep27 Pro · Unlimited voice notes · max ${formatDuration(effectiveMaxDurationSec)}`
+            : `${remainingToday} of ${effectiveMaxPerDay} free voice notes left today · max ${formatDuration(effectiveMaxDurationSec)}`}
         </p>
+        {limitReached && !isPro && onOpenUpgrade && phase === "idle" && (
+          <SpringButton
+            variant="secondary"
+            size="xs"
+            onClick={onOpenUpgrade}
+            className="mt-2.5"
+          >
+            Upgrade to keep27 Pro
+          </SpringButton>
+        )}
 
         <div
           aria-hidden="true"

@@ -61,6 +61,10 @@ export interface Goal {
   isSample?: boolean;
 }
 
+export type PlanTier = "free" | "pro";
+
+export type BillingCycle = "monthly" | "yearly";
+
 export interface UserProfile {
   name: string;
   avatarSeed: string;
@@ -68,6 +72,9 @@ export interface UserProfile {
   reminderEnabled?: boolean;
   reminderTime?: string; // HH:MM
   onboardingCompleted?: boolean;
+  plan?: PlanTier;
+  proRequestedAt?: string;
+  proBillingCycle?: BillingCycle;
   customTags: string[];
   installBannerDismissed: boolean;
   seeded: boolean;

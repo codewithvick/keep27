@@ -20,7 +20,6 @@ import { VoiceRecorder } from "@/components/audio/VoiceRecorder";
 import type { GoalCategory, GoalFrequency, UserProfile } from "@/lib/types";
 import {
   AVATAR_SEEDS,
-  MAX_DAILY_VOICE_NOTES,
   cn,
   getBirthdayInfo,
   getDiceBearUrl,
@@ -489,7 +488,7 @@ export function OnboardingModal({
                     <VoiceRecorder
                       dateKey={todayKey}
                       usedForDate={usedVoicesToday}
-                      maxPerDay={MAX_DAILY_VOICE_NOTES}
+                      isPro={profile.plan === "pro"}
                       onSave={async (payload) => {
                         await onSaveVoice(payload);
                         handleFinish();

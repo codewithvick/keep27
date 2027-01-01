@@ -124,6 +124,15 @@ export class FirestoreKeep27Repository implements Keep27Repository {
             ? data.reminderTime
             : "20:30",
         onboardingCompleted: Boolean(data.onboardingCompleted),
+        plan: data.plan === "pro" ? "pro" : "free",
+        proRequestedAt:
+          typeof data.proRequestedAt === "string" && data.proRequestedAt
+            ? data.proRequestedAt
+            : undefined,
+        proBillingCycle:
+          data.proBillingCycle === "monthly" || data.proBillingCycle === "yearly"
+            ? data.proBillingCycle
+            : undefined,
         customTags:
           Array.isArray(data.customTags) && data.customTags.length > 0
             ? (data.customTags as string[])
@@ -155,6 +164,7 @@ export class FirestoreKeep27Repository implements Keep27Repository {
     try {
       const batch = writeBatch(db);
       const userRef = doc(db, "users", this.uid);
+      // Note: `plan` is intentionally excluded here because only HQ admin may change plan tiers
       batch.set(
         userRef,
         stripUndefined({
@@ -164,6 +174,8 @@ export class FirestoreKeep27Repository implements Keep27Repository {
           reminderEnabled: Boolean(state.profile.reminderEnabled),
           reminderTime: state.profile.reminderTime || "20:30",
           onboardingCompleted: Boolean(state.profile.onboardingCompleted),
+          proRequestedAt: state.profile.proRequestedAt || null,
+          proBillingCycle: state.profile.proBillingCycle || null,
           customTags: state.profile.customTags,
           installBannerDismissed: state.profile.installBannerDismissed,
           seeded: state.profile.seeded,

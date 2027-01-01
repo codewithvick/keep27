@@ -6,15 +6,18 @@ import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import {
   ArrowLeft,
+  ArrowUpRight,
   Bell,
   Cake,
   Check,
   Cloud,
+  Crown,
   Database,
   Download,
   LogOut,
   RefreshCw,
   Share,
+  Shield,
   Smartphone,
   Sparkles,
   Trash2,
@@ -24,11 +27,12 @@ import { CustomDatePicker } from "@/components/ui/CustomDatePicker";
 import { CustomDropdown } from "@/components/ui/CustomDropdown";
 import { SpringButton } from "@/components/ui/SpringButton";
 import { ConfirmModal } from "@/components/modals/ConfirmModal";
+import { UpgradeProSheet } from "@/components/modals/UpgradeProSheet";
 import { useKeep27Store } from "@/lib/useKeep27Store";
 import { useAuth } from "@/lib/useAuth";
 import { usePwa } from "@/components/PwaRegistrar";
 import { useToast } from "@/components/ui/ToastProvider";
-import { AVATAR_SEEDS, cn, getBirthdayInfo, getDiceBearUrl } from "@/lib/utils";
+import { AVATAR_SEEDS, cn, getBirthdayInfo, getDiceBearUrl, isHqAdminEmail } from "@/lib/utils";
 
 interface SettingsViewProps {
   onBack?: () => void;
@@ -65,6 +69,9 @@ export function SettingsView({ onBack }: SettingsViewProps) {
   const [notifPermission, setNotifPermission] = useState<NotificationPermission | "unsupported">("default");
   const [confirmClearSample, setConfirmClearSample] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const isPro = state.profile.plan === "pro";
+  const isFounder = isHqAdminEmail(user?.email);
 
   useEffect(() => {
     setNameInput(state.profile.name);
@@ -417,6 +424,111 @@ export function SettingsView({ onBack }: SettingsViewProps) {
         </form>
       </section>
 
+      {/* Membership & Upgrade to Pro */}
+      <section
+        className={cn(
+          "rounded-[22px] p-4",
+          isPro
+            ? "k27-dot-grid-dark border border-neutral-800 bg-[#111111] text-[#FAFAFA] shadow-[0_12px_30px_-12px_rgba(17,17,17,0.35)]"
+            : "k27-card"
+        )}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <Crown
+                className={cn("h-4 w-4", isPro ? "text-white" : "text-[#111111]")}
+                strokeWidth={1.6}
+              />
+              <h2
+                className={cn(
+                  "text-[14.5px] font-semibold tracking-[-0.02em]",
+                  isPro ? "text-white" : "text-[#111111]"
+                )}
+              >
+                keep27 Pro
+              </h2>
+              <span
+                className={cn(
+                  "rounded-full px-2 py-0.5 text-[10.5px] font-medium",
+                  isPro
+                    ? "border border-white/15 bg-white/10 text-emerald-300"
+                    : state.profile.proRequestedAt
+                    ? "border border-neutral-200/80 bg-neutral-100 text-neutral-700"
+                    : "border border-neutral-200/80 bg-[#FAFAFA] text-neutral-500"
+                )}
+              >
+                {isPro
+                  ? "Active"
+                  : state.profile.proRequestedAt
+                  ? "Requested"
+                  : "Free plan"}
+              </span>
+            </div>
+            <p
+              className={cn(
+                "mt-1 text-[12.5px] leading-relaxed",
+                isPro ? "text-neutral-300" : "text-neutral-500"
+              )}
+            >
+              {isPro
+                ? "Unlimited daily voice notes (up to 5 min each) and priority cloud keepsakes are unlocked."
+                : "Unlock unlimited daily voice notes, 5-minute recordings, and deeper yearly keepsakes."}
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2">
+          {isPro ? (
+            <SpringButton
+              variant="secondary"
+              size="sm"
+              onClick={() => setUpgradeOpen(true)}
+              className="border-white/20 bg-white text-[#111111] hover:bg-neutral-100"
+            >
+              View Pro perks
+            </SpringButton>
+          ) : (
+            <SpringButton size="sm" onClick={() => setUpgradeOpen(true)}>
+              <Sparkles className="h-3.5 w-3.5" strokeWidth={1.6} />
+              {state.profile.proRequestedAt ? "View Pro request" : "Upgrade to Pro"}
+            </SpringButton>
+          )}
+          {!isPro && (
+            <span className="text-[11.5px] tabular-nums text-neutral-400">
+              From $3/mo · Free stays forever
+            </span>
+          )}
+        </div>
+      </section>
+
+      {/* Private Founder HQ shortcut — rendered ONLY for kingsleyv350@gmail.com */}
+      {isFounder && (
+        <section className="k27-card rounded-[22px] p-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#111111] text-white">
+                <Shield className="h-4 w-4" strokeWidth={1.6} />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-[14px] font-semibold tracking-[-0.02em] text-[#111111]">
+                  Founder HQ
+                </h2>
+                <p className="truncate text-[12px] text-neutral-500">
+                  Manage users, Pro requests &amp; audio storage
+                </p>
+              </div>
+            </div>
+            <Link href="/hq">
+              <SpringButton variant="secondary" size="sm">
+                Open /hq
+                <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.7} />
+              </SpringButton>
+            </Link>
+          </div>
+        </section>
+      )}
+
       {/* Daily Reminders & Notifications */}
       <section className="k27-card rounded-[22px] p-4">
         <div className="flex items-start justify-between gap-3">
@@ -603,6 +715,21 @@ export function SettingsView({ onBack }: SettingsViewProps) {
         destructive={false}
         onCancel={() => setConfirmSignOut(false)}
         onConfirm={handleSignOut}
+      />
+
+      <UpgradeProSheet
+        open={upgradeOpen}
+        onClose={() => setUpgradeOpen(false)}
+        plan={state.profile.plan}
+        proRequestedAt={state.profile.proRequestedAt}
+        proBillingCycle={state.profile.proBillingCycle}
+        onRequestPro={(cycle) => {
+          updateProfile({
+            proRequestedAt: new Date().toISOString(),
+            proBillingCycle: cycle,
+          });
+          showToast("Pro upgrade requested");
+        }}
       />
     </div>
   );

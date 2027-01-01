@@ -89,6 +89,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           reminderEnabled: false,
           reminderTime: "20:30",
           onboardingCompleted: false,
+          plan: "free",
           customTags: [...DEFAULT_TAGS],
           installBannerDismissed: false,
           seeded: false,

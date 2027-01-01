@@ -24,6 +24,7 @@ import { useToast } from "@/components/ui/ToastProvider";
 import type { AppTab, VoiceNote } from "@/lib/types";
 import {
   MAX_DAILY_VOICE_NOTES,
+  PRO_DAILY_VOICE_NOTES,
   formatDuration,
   formatHeaderDate,
   formatTime,
@@ -41,6 +42,7 @@ interface TodayViewProps {
   onOpenVoiceSheet: () => void;
   onOpenJournalSheet: () => void;
   onOpenGoalSheet: () => void;
+  onOpenUpgrade?: () => void;
 }
 
 export function TodayView({
@@ -49,6 +51,7 @@ export function TodayView({
   onOpenVoiceSheet,
   onOpenJournalSheet,
   onOpenGoalSheet,
+  onOpenUpgrade,
 }: TodayViewProps) {
   const {
     state,
@@ -96,6 +99,9 @@ export function TodayView({
   );
   const todayWins = todayEntry?.wins ?? [];
   const todayVoices = state.voiceNotes.filter((vn) => vn.dateKey === todayKey);
+  const isPro = state.profile.plan === "pro";
+  const dailyVoiceCap = isPro ? PRO_DAILY_VOICE_NOTES : MAX_DAILY_VOICE_NOTES;
+  const voiceLimitReached = todayVoices.length >= dailyVoiceCap;
   const todayVoiceSeconds = todayVoices.reduce((acc, v) => acc + v.durationSec, 0);
   const completedTodayCount = todayGoals.filter((g) => isGoalDoneToday(g, todayKey)).length;
   const activePrompt = todayEntry?.prompt || getPromptForDate(todayKey);
@@ -369,19 +375,27 @@ export function TodayView({
               </h2>
             </div>
             <p className="mt-0.5 text-[12px] text-neutral-500">
-              {todayVoices.length >= MAX_DAILY_VOICE_NOTES
-                ? `All ${MAX_DAILY_VOICE_NOTES} daily voice notes used today.`
+              {isPro
+                ? "Pro · Unlimited voice notes · tap A→ to transcribe."
+                : voiceLimitReached
+                ? `All ${MAX_DAILY_VOICE_NOTES} free voice notes used today.`
                 : `${MAX_DAILY_VOICE_NOTES - todayVoices.length} of ${MAX_DAILY_VOICE_NOTES} left today · tap A→ to transcribe.`}
             </p>
           </div>
-          <SpringButton
-            size="sm"
-            onClick={onOpenVoiceSheet}
-            disabled={todayVoices.length >= MAX_DAILY_VOICE_NOTES}
-          >
-            <Mic className="h-3.5 w-3.5" strokeWidth={1.65} />
-            {todayVoices.length >= MAX_DAILY_VOICE_NOTES ? "Limit reached" : "Record"}
-          </SpringButton>
+          {voiceLimitReached && !isPro && onOpenUpgrade ? (
+            <SpringButton size="sm" variant="secondary" onClick={onOpenUpgrade}>
+              Upgrade Pro
+            </SpringButton>
+          ) : (
+            <SpringButton
+              size="sm"
+              onClick={onOpenVoiceSheet}
+              disabled={voiceLimitReached}
+            >
+              <Mic className="h-3.5 w-3.5" strokeWidth={1.65} />
+              {voiceLimitReached ? "Limit reached" : "Record"}
+            </SpringButton>
+          )}
         </div>
 
         {todayVoices.length > 0 && (
