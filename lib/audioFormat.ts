@@ -1,17 +1,22 @@
 "use client";
 
 /**
- * Encodes any browser-recorded audio Blob into universal 16 kHz mono 16-bit WAV
- * when the source MIME isn't MP4/AAC, guaranteeing playback across iPhone Safari,
- * Android Chrome, macOS, and Windows AND zero-resample input for TinyASR.
+ * Converts ANY browser MediaRecorder output (WebM/Opus, Ogg, or Chrome's fragmented fMP4
+ * which iOS Safari rejects) into a clean, standard PCM WAV file (`audio/wav`).
+ * Automatically chooses 16 kHz (or 11.025 / 8 kHz for longer clips) so uploads stay
+ * well below Vercel's 4.5 MB serverless payload ceiling and play natively on every phone.
  */
+const MAX_UPLOAD_BYTES = 4_000_000; // Safe margin under Vercel's 4.5 MB body limit
+
 export async function ensureUniversalAudioBlob(
   blob: Blob,
   mimeType: string
 ): Promise<{ blob: Blob; mimeType: string }> {
   const lower = (mimeType || blob.type || "").toLowerCase();
-  if (lower.includes("mp4") || lower.includes("m4a") || lower.includes("mpeg") || lower.includes("wav")) {
-    return { blob, mimeType: lower || "audio/mp4" };
+
+  // Only skip conversion if the blob is ALREADY a clean WAV under the upload limit
+  if (lower === "audio/wav" && blob.size <= MAX_UPLOAD_BYTES) {
+    return { blob, mimeType: "audio/wav" };
   }
 
   try {
@@ -19,13 +24,20 @@ export async function ensureUniversalAudioBlob(
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return { blob, mimeType };
+    if (!AudioCtx) return { blob, mimeType: "audio/wav" };
 
     const audioCtx = new AudioCtx();
     try {
       const decoded = await audioCtx.decodeAudioData(arrayBuffer.slice(0));
-      const targetRate = 16000;
-      const length = Math.max(1, Math.ceil(decoded.duration * targetRate));
+      const durationSec = Math.max(0.1, decoded.duration);
+
+      // Pick highest voice-grade sample rate whose 16-bit mono WAV fits under 4 MB
+      const maxSamples = Math.floor((MAX_UPLOAD_BYTES - 44) / 2);
+      const maxRate = Math.floor(maxSamples / durationSec);
+      const targetRate =
+        maxRate >= 16000 ? 16000 : maxRate >= 12000 ? 12000 : maxRate >= 8000 ? 8000 : 8000;
+
+      const length = Math.min(maxSamples, Math.max(1, Math.ceil(durationSec * targetRate)));
       const offline = new OfflineAudioContext(1, length, targetRate);
       const source = offline.createBufferSource();
       source.buffer = decoded;
@@ -39,11 +51,11 @@ export async function ensureUniversalAudioBlob(
       void audioCtx.close().catch(() => {});
     }
   } catch {
-    return { blob, mimeType };
+    return { blob, mimeType: lower.split(";")[0] || "audio/mp4" };
   }
 }
 
-function encodeMonoWav(samples: Float32Array, sampleRate: number): Blob {
+export function encodeMonoWav(samples: Float32Array, sampleRate: number): Blob {
   const numSamples = samples.length;
   const buffer = new ArrayBuffer(44 + numSamples * 2);
   const view = new DataView(buffer);

@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertCircle, Loader2, Pause, Play, RefreshCw, Trash2 } from "lucide-react";
 import { transcribeAudioBlob, type TranscribeProgress } from "@/lib/transcribe";
+import { ensureUniversalAudioBlob } from "@/lib/audioFormat";
 import type { VoiceNote } from "@/lib/types";
 import { cn, formatDuration, formatTime } from "@/lib/utils";
 
@@ -87,10 +88,29 @@ export function AudioNotePlayer({
       try {
         await el.play();
         setPlaying(true);
+        return;
       } catch {
-        setPlayError("This browser couldn't play this older clip format. Try recording a new note.");
+        // Fallback: transcode downloaded blob to clean WAV on the fly if native codec failed
+        if (blobRef.current) {
+          try {
+            const converted = await ensureUniversalAudioBlob(blobRef.current, note.mimeType);
+            blobRef.current = converted.blob;
+            const wavUrl = URL.createObjectURL(converted.blob);
+            if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+            urlRef.current = wavUrl;
+            setAudioUrl(wavUrl);
+            el.src = wavUrl;
+            el.load();
+            await el.play();
+            setPlaying(true);
+            return;
+          } catch {
+            // Fall through to clear user message
+          }
+        }
+        setPlayError("This clip couldn't play on this device — try recording a new note.");
+        return;
       }
-      return;
     }
 
     setLoading(true);
@@ -98,7 +118,7 @@ export function AudioNotePlayer({
       const blob = await loadBlob();
       if (!blob) {
         setPlayError(
-          "Audio hasn't finished syncing from the device where you recorded it. Open keep27 there once to sync it."
+          "Audio hasn't synced from the device where it was recorded yet. Open keep27 there once to finish syncing."
         );
         return;
       }
@@ -183,12 +203,6 @@ export function AudioNotePlayer({
         onEnded={() => {
           setPlaying(false);
           setCurrentTime(0);
-        }}
-        onError={() => {
-          setPlaying(false);
-          if (audioUrl) {
-            setPlayError("This older recording format isn't supported on this device.");
-          }
         }}
         className="hidden"
       />
