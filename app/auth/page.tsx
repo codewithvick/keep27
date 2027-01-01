@@ -4,7 +4,15 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
-import { AlertCircle, ArrowLeft, ArrowRight, RefreshCw } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  RefreshCw,
+} from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { CustomDatePicker } from "@/components/ui/CustomDatePicker";
 import { SpringButton } from "@/components/ui/SpringButton";
@@ -15,23 +23,28 @@ type AuthMode = "signup" | "signin";
 
 export default function AuthPage() {
   const router = useRouter();
-  const { user, loading, configured, signUp, signIn, signInWithGoogle } = useAuth();
+  const { user, loading, configured, signUp, signIn, signInWithGoogle, resetPassword } =
+    useAuth();
 
   const [mode, setMode] = useState<AuthMode>("signup");
   const [name, setName] = useState("");
   const [birthDate, setBirthDate] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [avatarSeed, setAvatarSeed] = useState<string>("Soren");
   const [submitting, setSubmitting] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const birthdayInfo = getBirthdayInfo(birthDate);
 
+  // Wait until submit completes so signUp finishes saving profile before redirecting
   useEffect(() => {
-    if (!loading && user) {
+    if (!loading && user && !submitting) {
       router.replace("/app");
     }
-  }, [user, loading, router]);
+  }, [user, loading, submitting, router]);
 
   const cycleSeed = () => {
     const idx = AVATAR_SEEDS.indexOf(avatarSeed as (typeof AVATAR_SEEDS)[number]);
@@ -41,18 +54,34 @@ export default function AuthPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setNotice(null);
+
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      setError("Please enter your email address.");
+      return;
+    }
+    if (mode === "signup" && !name.trim()) {
+      setError("Please enter your first name.");
+      return;
+    }
+    if (password.length < 6) {
+      setError("Password should be at least 6 characters.");
+      return;
+    }
+
     setSubmitting(true);
     try {
       if (mode === "signup") {
         await signUp({
-          email,
+          email: cleanEmail,
           password,
-          name: name.trim() || email.split("@")[0] || "Friend",
+          name: name.trim(),
           avatarSeed,
           birthDate: birthDate || undefined,
         });
       } else {
-        await signIn({ email, password });
+        await signIn({ email: cleanEmail, password });
       }
       router.replace("/app");
     } catch (err) {
@@ -62,8 +91,29 @@ export default function AuthPage() {
     }
   };
 
+  const handleForgotPassword = async () => {
+    setError(null);
+    setNotice(null);
+    if (!email.trim()) {
+      setError("Enter your email address above first, then tap Forgot password.");
+      return;
+    }
+    setResetting(true);
+    try {
+      await resetPassword(email.trim());
+      setNotice(
+        `Password reset link sent to ${email.trim()}. Check your inbox (and spam folder).`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send reset email.");
+    } finally {
+      setResetting(false);
+    }
+  };
+
   const handleGoogle = async () => {
     setError(null);
+    setNotice(null);
     setSubmitting(true);
     try {
       await signInWithGoogle();
@@ -106,7 +156,7 @@ export default function AuthPage() {
             </p>
           </div>
 
-          {/* Animated segmented mode switcher */}
+          {/* Segmented mode switcher */}
           <div className="mt-5 grid grid-cols-2 gap-1 rounded-2xl border border-neutral-200/80 bg-neutral-100/80 p-1">
             {(
               [
@@ -122,20 +172,21 @@ export default function AuthPage() {
                   onClick={() => {
                     setMode(item.id);
                     setError(null);
+                    setNotice(null);
                   }}
+                  style={
+                    active
+                      ? { backgroundColor: "#FFFFFF", color: "#111111" }
+                      : undefined
+                  }
                   className={cn(
                     "relative cursor-pointer rounded-xl py-2 text-[13px] font-medium transition-colors",
-                    active ? "text-[#111111]" : "text-neutral-500 hover:text-neutral-800"
+                    active
+                      ? "border border-neutral-200/70 bg-white text-[#111111] shadow-[0_1px_3px_rgba(0,0,0,0.06)]"
+                      : "border border-transparent text-neutral-500 hover:text-neutral-800"
                   )}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="auth-mode-pill"
-                      transition={{ type: "spring", stiffness: 500, damping: 35 }}
-                      className="absolute inset-0 rounded-xl border border-neutral-200/70 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.06)]"
-                    />
-                  )}
-                  <span className="relative z-10">{item.label}</span>
+                  {item.label}
                 </button>
               );
             })}
@@ -164,7 +215,14 @@ export default function AuthPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
+          {notice && (
+            <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-emerald-200/80 bg-emerald-50/70 p-3 text-[12.5px] leading-relaxed text-emerald-800">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.7} />
+              <span>{notice}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-3.5">
             {mode === "signup" && (
               <>
                 {/* Avatar picker row */}
@@ -179,7 +237,7 @@ export default function AuthPage() {
                     </div>
                     <div>
                       <p className="text-[12.5px] font-medium text-[#111111]">
-                        Your Notionists avatar
+                        Your avatar
                       </p>
                       <p className="text-[11px] text-neutral-400">Seed: {avatarSeed}</p>
                     </div>
@@ -248,23 +306,49 @@ export default function AuthPage() {
             </div>
 
             <div>
-              <label
-                htmlFor="auth-password"
-                className="mb-1.5 block text-[12px] font-medium text-neutral-500"
-              >
-                Password
-              </label>
-              <input
-                id="auth-password"
-                type="password"
-                required
-                minLength={6}
-                autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="At least 6 characters"
-                className="h-10.5 w-full rounded-xl border border-neutral-200/80 bg-[#FAFAFA] px-3.5 text-[14px] text-[#111111] placeholder:text-neutral-400 transition-colors focus:border-[#111111] focus:bg-white focus:outline-none"
-              />
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label
+                  htmlFor="auth-password"
+                  className="block text-[12px] font-medium text-neutral-500"
+                >
+                  Password
+                </label>
+                {mode === "signin" && (
+                  <button
+                    type="button"
+                    disabled={resetting || !configured}
+                    onClick={() => void handleForgotPassword()}
+                    className="cursor-pointer text-[11.5px] font-medium text-neutral-500 transition-colors hover:text-[#111111] disabled:opacity-45"
+                  >
+                    {resetting ? "Sending link..." : "Forgot password?"}
+                  </button>
+                )}
+              </div>
+              <div className="relative">
+                <input
+                  id="auth-password"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={6}
+                  autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="At least 6 characters"
+                  className="h-10.5 w-full rounded-xl border border-neutral-200/80 bg-[#FAFAFA] pr-10 pl-3.5 text-[14px] text-[#111111] placeholder:text-neutral-400 transition-colors focus:border-[#111111] focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((s) => !s)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute top-1/2 right-2.5 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-[#111111]"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" strokeWidth={1.6} />
+                  ) : (
+                    <Eye className="h-4 w-4" strokeWidth={1.6} />
+                  )}
+                </button>
+              </div>
             </div>
 
             <SpringButton
@@ -311,11 +395,17 @@ export default function AuthPage() {
 
           <p className="mt-4 text-center text-[11.5px] leading-relaxed text-neutral-400">
             Private by default. By continuing, you agree to our{" "}
-            <Link href="/terms" className="text-neutral-600 underline underline-offset-2 hover:text-[#111111]">
+            <Link
+              href="/terms"
+              className="text-neutral-600 underline underline-offset-2 hover:text-[#111111]"
+            >
               Terms
             </Link>{" "}
             and{" "}
-            <Link href="/privacy" className="text-neutral-600 underline underline-offset-2 hover:text-[#111111]">
+            <Link
+              href="/privacy"
+              className="text-neutral-600 underline underline-offset-2 hover:text-[#111111]"
+            >
               Privacy Policy
             </Link>
             .
