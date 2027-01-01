@@ -17,10 +17,11 @@ import { BrandMark } from "@/components/BrandMark";
 import { CustomDatePicker } from "@/components/ui/CustomDatePicker";
 import { SpringButton } from "@/components/ui/SpringButton";
 import { VoiceRecorder } from "@/components/audio/VoiceRecorder";
-import type { GoalCategory, GoalFrequency, UserProfile } from "@/lib/types";
+import type { GoalCategory, GoalFrequency, GoalTrackingType, UserProfile } from "@/lib/types";
 import {
   AVATAR_SEEDS,
   cn,
+  detectGoalDefaultsFromTitle,
   getBirthdayInfo,
   getDiceBearUrl,
 } from "@/lib/utils";
@@ -35,6 +36,9 @@ interface OnboardingModalProps {
     title: string;
     category: GoalCategory;
     frequency: GoalFrequency;
+    trackingType?: GoalTrackingType;
+    currency?: string;
+    unit?: string;
     targetCount: number;
     deadline?: string;
     tag?: string;
@@ -124,11 +128,18 @@ export function OnboardingModal({
       const title = raw.trim();
       if (!title) return;
       const cat = goalKinds[idx];
+      const detected = cat !== "daily" ? detectGoalDefaultsFromTitle(title) : {};
+      const trackingType: GoalTrackingType =
+        detected.trackingType || (cat === "daily" ? "habit" : cat === "weekly" ? "count" : "percent");
+      const targetCount =
+        detected.targetCount ?? (cat === "daily" ? 1 : cat === "weekly" ? 4 : 100);
       onAddGoal({
         title,
         category: cat,
         frequency: cat === "daily" ? "daily" : cat === "weekly" ? "weekly" : "once",
-        targetCount: cat === "daily" ? 1 : cat === "weekly" ? 4 : 1,
+        trackingType,
+        currency: detected.currency,
+        targetCount,
         deadline: cat === "milestone" ? `${year}-12-31` : undefined,
         tag: "Personal",
       });

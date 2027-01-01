@@ -8,6 +8,8 @@ export type GoalFrequency = "daily" | "weekly" | "once";
 
 export type GoalStatus = "active" | "completed" | "archived";
 
+export type GoalTrackingType = "habit" | "money" | "count" | "percent";
+
 export type AppTab = "today" | "goals" | "journal" | "recap" | "settings";
 
 export interface WinItem {
@@ -50,6 +52,9 @@ export interface Goal {
   note?: string;
   category: GoalCategory;
   frequency: GoalFrequency;
+  trackingType?: GoalTrackingType;
+  currency?: string;
+  unit?: string;
   targetCount: number;
   currentCount: number;
   completedDates: string[];
@@ -90,6 +95,7 @@ export interface Keep27State {
 export interface Keep27Repository {
   loadState(): Promise<Keep27State | null>;
   saveState(state: Keep27State): Promise<void>;
+  subscribeState?: (onChange: (state: Keep27State) => void) => () => void;
   saveAudioBlob(id: string, blob: Blob, mimeType?: string): Promise<{ storagePath?: string; downloadUrl?: string }>;
   getAudioBlob(id: string, note?: VoiceNote): Promise<Blob | null>;
   deleteAudioBlob(id: string, storagePath?: string): Promise<void>;

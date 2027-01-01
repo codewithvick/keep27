@@ -54,8 +54,11 @@ service cloud.firestore {
     //   - note: string | null (optional, <= 500 chars)
     //   - category: string (required, in ['daily', 'weekly', 'milestone'])
     //   - frequency: string (required, in ['daily', 'weekly', 'once'])
-    //   - targetCount: int (required, 1..10000)
-    //   - currentCount: int (required, 0..10000)
+    //   - trackingType: string | null (optional, in ['habit', 'money', 'count', 'percent'])
+    //   - unit: string | null (optional, <= 24 chars)
+    //   - currency: string | null (optional, <= 8 chars)
+    //   - targetCount: number (required, 1..1000000000000)
+    //   - currentCount: number (required, 0..1000000000000)
     //   - completedDates: list (required, <= 500 items)
     //   - deadline: string | null (optional, <= 64 chars, YYYY-MM-DD, ISO 8601, or empty string)
     //   - tag: string | null (optional, <= 60 chars)
@@ -296,6 +299,9 @@ service cloud.firestore {
           'note',
           'category',
           'frequency',
+          'trackingType',
+          'unit',
+          'currency',
           'targetCount',
           'currentCount',
           'completedDates',
@@ -323,8 +329,11 @@ service cloud.firestore {
         isValidOptionalNullableString(data, 'note', 500) &&
         data.category is string && data.category in ['daily', 'weekly', 'milestone'] &&
         data.frequency is string && data.frequency in ['daily', 'weekly', 'once'] &&
-        data.targetCount is int && data.targetCount >= 1 && data.targetCount <= 10000 &&
-        data.currentCount is int && data.currentCount >= 0 && data.currentCount <= 10000 &&
+        (!('trackingType' in data) || data.trackingType == null || (data.trackingType is string && data.trackingType in ['habit', 'money', 'count', 'percent'])) &&
+        isValidOptionalNullableString(data, 'unit', 24) &&
+        isValidOptionalNullableString(data, 'currency', 8) &&
+        data.targetCount is number && data.targetCount >= 1 && data.targetCount <= 1000000000000 &&
+        data.currentCount is number && data.currentCount >= 0 && data.currentCount <= 1000000000000 &&
         isValidList(data.completedDates, 500) &&
         (!('deadline' in data) || data.deadline == null || data.deadline == '' || isValidDateKey(data.deadline) || isValidIsoDateString(data.deadline)) &&
         isValidOptionalNullableString(data, 'tag', 60) &&

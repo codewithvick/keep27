@@ -12,6 +12,7 @@ import type {
   GoalCategory,
   GoalFrequency,
   GoalStatus,
+  GoalTrackingType,
   JournalEntry,
   Keep27Repository,
   Keep27State,
@@ -25,6 +26,7 @@ import {
   createId,
   extractDisplayName,
   getBirthdayInfo,
+  getEffectiveTrackingType,
   getPromptForDate,
   toDateKey,
 } from "./utils";
@@ -34,6 +36,9 @@ interface NewGoalInput {
   note?: string;
   category: GoalCategory;
   frequency: GoalFrequency;
+  trackingType?: GoalTrackingType;
+  currency?: string;
+  unit?: string;
   targetCount: number;
   deadline?: string;
   tag?: string;
@@ -87,6 +92,7 @@ interface Keep27ContextValue {
   updateGoal: (goalId: string, patch: Partial<Goal>) => void;
   toggleDailyGoal: (goalId: string, dateKey?: string) => boolean;
   incrementGoal: (goalId: string, delta?: number) => boolean;
+  setGoalProgress: (goalId: string, nextValue: number) => boolean;
   setGoalStatus: (goalId: string, status: GoalStatus) => void;
   deleteGoal: (goalId: string) => void;
 
@@ -137,6 +143,7 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<Keep27State>(() => createCleanState(""));
   const [hydrated, setHydrated] = useState(false);
   const saveTimerRef = useRef<number | null>(null);
+  const skipNextSaveRef = useRef(false);
   const repoRef = useRef<Keep27Repository>(localRepository);
 
   const [todayKey, setTodayKey] = useState<string>(() => toDateKey());
@@ -255,10 +262,52 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
     };
   }, [user, authLoading, configured]);
 
+  // Real-time cross-device cloud sync listener (Phone <-> PC stays live without refresh)
+  useEffect(() => {
+    if (!hydrated || !user) return;
+    const subscribe = repoRef.current.subscribeState;
+    if (!subscribe) return;
+
+    const unsubscribe = subscribe((remote) => {
+      const realName = extractDisplayName(user.displayName, user.email);
+      const loadedName = remote.profile.name?.trim();
+      const bestName =
+        loadedName && loadedName !== "Alex" && loadedName !== "Friend"
+          ? loadedName
+          : realName;
+
+      skipNextSaveRef.current = true;
+      setState({
+        profile: {
+          ...remote.profile,
+          name: bestName,
+          avatarSeed: remote.profile.avatarSeed || bestName,
+          reminderTime: remote.profile.reminderTime || "20:30",
+          customTags:
+            remote.profile.customTags?.length > 0
+              ? remote.profile.customTags
+              : [...DEFAULT_TAGS],
+          seeded: false,
+        },
+        entries: remote.entries.filter((e) => !e.isSample),
+        goals: remote.goals.filter((g) => !g.isSample),
+        voiceNotes: remote.voiceNotes,
+      });
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [hydrated, user]);
+
   // Persist changes cleanly
   useEffect(() => {
     if (!hydrated) return;
     if (configured && !user) return;
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
+      return;
+    }
     if (saveTimerRef.current) {
       window.clearTimeout(saveTimerRef.current);
     }
@@ -630,13 +679,24 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
   );
 
   const addGoal = useCallback((input: NewGoalInput): Goal => {
+    const resolvedType: GoalTrackingType =
+      input.trackingType || (input.frequency === "daily" ? "habit" : "count");
+    const resolvedTarget =
+      resolvedType === "habit"
+        ? 1
+        : resolvedType === "percent"
+        ? 100
+        : Math.max(1, Math.min(1_000_000_000_000, input.targetCount));
     const goal: Goal = {
       id: createId("goal"),
       title: input.title.trim(),
       note: input.note?.trim() || undefined,
       category: input.category,
       frequency: input.frequency,
-      targetCount: Math.max(1, input.targetCount),
+      trackingType: resolvedType,
+      currency: resolvedType === "money" ? input.currency?.trim() || "$" : undefined,
+      unit: resolvedType === "count" ? input.unit?.trim() || undefined : undefined,
+      targetCount: resolvedTarget,
       currentCount: 0,
       completedDates: [],
       deadline: input.deadline || undefined,
@@ -666,7 +726,7 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
         ...prev,
         goals: prev.goals.map((g) => {
           if (g.id !== goalId) return g;
-          if (g.frequency === "daily") {
+          if (getEffectiveTrackingType(g) === "habit") {
             const exists = g.completedDates.includes(dateKey);
             nowDone = !exists;
             const completedDates = exists
@@ -679,11 +739,13 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
               isSample: false,
             };
           }
+          const target = getEffectiveTrackingType(g) === "percent" ? 100 : g.targetCount;
+          const step = getEffectiveTrackingType(g) === "percent" ? 10 : 1;
           const nextCount =
-            g.currentCount >= g.targetCount
-              ? Math.max(0, g.currentCount - 1)
-              : g.currentCount + 1;
-          nowDone = nextCount >= g.targetCount;
+            g.currentCount >= target
+              ? Math.max(0, g.currentCount - step)
+              : Math.min(target, g.currentCount + step);
+          nowDone = nextCount >= target;
           return {
             ...g,
             currentCount: nextCount,
@@ -709,8 +771,10 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
         ...prev,
         goals: prev.goals.map((g) => {
           if (g.id !== goalId) return g;
-          const next = Math.max(0, Math.min(g.targetCount, g.currentCount + delta));
-          reachedTarget = next >= g.targetCount && g.currentCount < g.targetCount;
+          const target = getEffectiveTrackingType(g) === "percent" ? 100 : g.targetCount;
+          const rawNext = Number((g.currentCount + delta).toFixed(2));
+          const next = Math.max(0, Math.min(target, rawNext));
+          reachedTarget = next >= target && g.currentCount < target;
           const completedDates =
             delta > 0 && !g.completedDates.includes(todayKey)
               ? [...g.completedDates, todayKey]
@@ -719,8 +783,37 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
             ...g,
             currentCount: next,
             completedDates,
-            status: next >= g.targetCount ? "completed" : "active",
-            completedAt: next >= g.targetCount ? new Date().toISOString() : undefined,
+            status: next >= target ? "completed" : "active",
+            completedAt: next >= target ? new Date().toISOString() : undefined,
+            isSample: false,
+          };
+        }),
+      }));
+      return reachedTarget;
+    },
+    [todayKey]
+  );
+
+  const setGoalProgress = useCallback(
+    (goalId: string, nextValue: number): boolean => {
+      let reachedTarget = false;
+      setState((prev) => ({
+        ...prev,
+        goals: prev.goals.map((g) => {
+          if (g.id !== goalId) return g;
+          const target = getEffectiveTrackingType(g) === "percent" ? 100 : g.targetCount;
+          const next = Math.max(0, Math.min(target, Number(nextValue.toFixed(2))));
+          reachedTarget = next >= target && g.currentCount < target;
+          const completedDates =
+            next > g.currentCount && !g.completedDates.includes(todayKey)
+              ? [...g.completedDates, todayKey]
+              : g.completedDates;
+          return {
+            ...g,
+            currentCount: next,
+            completedDates,
+            status: next >= target ? "completed" : "active",
+            completedAt: next >= target ? new Date().toISOString() : undefined,
             isSample: false,
           };
         }),
@@ -853,6 +946,7 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
       updateGoal,
       toggleDailyGoal,
       incrementGoal,
+      setGoalProgress,
       setGoalStatus,
       deleteGoal,
       updateProfile,
@@ -885,6 +979,7 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
       updateGoal,
       toggleDailyGoal,
       incrementGoal,
+      setGoalProgress,
       setGoalStatus,
       deleteGoal,
       updateProfile,

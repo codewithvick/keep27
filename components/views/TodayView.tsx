@@ -30,6 +30,7 @@ import {
   formatTime,
   getBirthdayInfo,
   getDiceBearUrl,
+  getEffectiveTrackingType,
   getGoalProgress,
   getGreeting,
   getPromptForDate,
@@ -440,14 +441,25 @@ export function TodayView({
             {todayGoals.slice(0, 5).map((goal) => {
               const done = isGoalDoneToday(goal, todayKey);
               const progress = getGoalProgress(goal, todayKey);
+              const tracking = getEffectiveTrackingType(goal);
+              const needsCalculator =
+                tracking === "money" ||
+                tracking === "percent" ||
+                (tracking === "count" && goal.targetCount > 10);
               return (
                 <AnimatedCheckbox
                   key={goal.id}
                   checked={done}
-                  onChange={() => handleToggleGoal(goal.id)}
+                  onChange={() => {
+                    if (needsCalculator) {
+                      onNavigate("goals");
+                      return;
+                    }
+                    handleToggleGoal(goal.id);
+                  }}
                   label={goal.title}
                   subtitle={goal.note}
-                  meta={progress.label}
+                  meta={progress.compactLabel}
                 />
               );
             })}

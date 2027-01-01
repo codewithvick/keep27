@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   Archive,
+  Calculator,
   Calendar,
   Check,
   Minus,
@@ -12,6 +13,7 @@ import {
   RotateCcw,
   Target,
   Trash2,
+  X,
 } from "lucide-react";
 import { CustomDropdown } from "@/components/ui/CustomDropdown";
 import { ProgressRing } from "@/components/ui/ProgressRing";
@@ -20,7 +22,15 @@ import { ConfirmModal } from "@/components/modals/ConfirmModal";
 import { useKeep27Store } from "@/lib/useKeep27Store";
 import { useToast } from "@/components/ui/ToastProvider";
 import type { Goal, GoalCategory, GoalStatus } from "@/lib/types";
-import { cn, getGoalProgress, isGoalDoneToday } from "@/lib/utils";
+import {
+  cn,
+  formatGoalAmount,
+  getEffectiveTrackingType,
+  getGoalProgress,
+  getGoalQuickSteps,
+  isGoalDoneToday,
+  parseNumericInput,
+} from "@/lib/utils";
 
 interface GoalsViewProps {
   onNewGoal: () => void;
@@ -30,7 +40,7 @@ interface GoalsViewProps {
 const CATEGORY_META: Array<{ key: GoalCategory; title: string; subtitle: string }> = [
   { key: "daily", title: "Daily Habits", subtitle: "Repeatable anchors kept every day" },
   { key: "weekly", title: "Weekly Targets", subtitle: "Cadence-based rhythms" },
-  { key: "milestone", title: "Long-Term Milestones", subtitle: "Measured progress over time" },
+  { key: "milestone", title: "Yearly & Long-Term", subtitle: "Measured progress over time" },
 ];
 
 export function GoalsView({ onNewGoal, onEditGoal }: GoalsViewProps) {
@@ -39,6 +49,7 @@ export function GoalsView({ onNewGoal, onEditGoal }: GoalsViewProps) {
     todayKey,
     toggleDailyGoal,
     incrementGoal,
+    setGoalProgress,
     setGoalStatus,
     deleteGoal,
   } = useKeep27Store();
@@ -46,6 +57,9 @@ export function GoalsView({ onNewGoal, onEditGoal }: GoalsViewProps) {
 
   const [statusFilter, setStatusFilter] = useState<GoalStatus | "all">("active");
   const [goalToDelete, setGoalToDelete] = useState<Goal | null>(null);
+  const [openLogGoalId, setOpenLogGoalId] = useState<string | null>(null);
+  const [customValue, setCustomValue] = useState("");
+  const [logMode, setLogMode] = useState<"add" | "set">("add");
 
   const statusOptions: Array<{ value: GoalStatus | "all"; label: string }> = [
     { value: "active", label: "Active" },
@@ -57,7 +71,7 @@ export function GoalsView({ onNewGoal, onEditGoal }: GoalsViewProps) {
   const visibleGoals = useMemo(() => {
     if (statusFilter === "all") return state.goals;
     if (statusFilter === "active") {
-      // Keep goals completed today visible so checking off a 1-step milestone doesn't vanish abruptly
+      // Keep goals completed today visible so checking off a goal doesn't vanish abruptly
       return state.goals.filter(
         (g) =>
           g.status === "active" ||
@@ -69,6 +83,38 @@ export function GoalsView({ onNewGoal, onEditGoal }: GoalsViewProps) {
 
   const activeCount = state.goals.filter((g) => g.status === "active").length;
   const completedCount = state.goals.filter((g) => g.status === "completed").length;
+
+  const openLoggerFor = (goal: Goal) => {
+    if (openLogGoalId === goal.id) {
+      setOpenLogGoalId(null);
+      return;
+    }
+    setOpenLogGoalId(goal.id);
+    setLogMode("add");
+    setCustomValue("");
+  };
+
+  const handleApplyCustom = (goal: Goal) => {
+    const parsed = parseNumericInput(customValue);
+    if (logMode === "add") {
+      if (parsed <= 0) return;
+      const finished = incrementGoal(goal.id, parsed);
+      showToast(
+        finished
+          ? "Goal target reached!"
+          : `Added ${formatGoalAmount(goal, parsed, true)}`
+      );
+    } else {
+      const finished = setGoalProgress(goal.id, parsed);
+      showToast(
+        finished
+          ? "Goal target reached!"
+          : `Progress set to ${formatGoalAmount(goal, parsed, true)}`
+      );
+    }
+    setCustomValue("");
+    setOpenLogGoalId(null);
+  };
 
   return (
     <div className="space-y-4">
@@ -108,7 +154,7 @@ export function GoalsView({ onNewGoal, onEditGoal }: GoalsViewProps) {
             No {statusFilter === "all" ? "" : statusFilter} goals yet
           </p>
           <p className="mt-1 max-w-[240px] text-[12.5px] leading-relaxed text-neutral-500">
-            Keep a short list of intentions you actually want to show up for.
+            Track daily habits, money targets like $100k, books read, or percentage milestones.
           </p>
           <SpringButton size="sm" className="mt-4" onClick={onNewGoal}>
             <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -135,9 +181,14 @@ export function GoalsView({ onNewGoal, onEditGoal }: GoalsViewProps) {
                 <div className="space-y-3">
                   <AnimatePresence initial={false}>
                     {items.map((goal) => {
+                      const trackingType = getEffectiveTrackingType(goal);
                       const progress = getGoalProgress(goal, todayKey);
                       const doneToday = isGoalDoneToday(goal, todayKey);
                       const percent = Math.round(progress.ratio * 100);
+                      const quickSteps = getGoalQuickSteps(goal);
+                      const loggerOpen = openLogGoalId === goal.id;
+                      const isSmallCounter =
+                        trackingType === "count" && goal.targetCount <= 20;
 
                       return (
                         <motion.div
@@ -153,10 +204,10 @@ export function GoalsView({ onNewGoal, onEditGoal }: GoalsViewProps) {
                           <div className="flex items-start gap-3">
                             <ProgressRing
                               ratio={goal.status === "completed" ? 1 : progress.ratio}
-                              size={42}
-                              strokeWidth={2.25}
+                              size={44}
+                              strokeWidth={2.35}
                               label={
-                                goal.frequency === "daily"
+                                trackingType === "habit"
                                   ? doneToday
                                     ? "✓"
                                     : "0%"
@@ -187,18 +238,25 @@ export function GoalsView({ onNewGoal, onEditGoal }: GoalsViewProps) {
                                 </p>
                               )}
 
-                              {/* Progress bar + clean inline status */}
+                              {/* Progress bar + clean formatted numbers */}
                               <div className="mt-3 space-y-1.5">
-                                <div className="flex items-center justify-between text-[11.5px] tabular-nums text-neutral-400">
-                                  <span>{progress.label}</span>
-                                  {goal.deadline && (
-                                    <span className="inline-flex items-center gap-1">
-                                      <Calendar className="h-3 w-3" strokeWidth={1.5} />
-                                      {goal.deadline}
-                                    </span>
-                                  )}
+                                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11.5px] tabular-nums">
+                                  <span className="font-medium text-[#111111]">
+                                    {progress.label}
+                                  </span>
+                                  <span className="inline-flex items-center gap-2 text-neutral-400">
+                                    {progress.remainingLabel && trackingType !== "habit" && (
+                                      <span>{progress.remainingLabel}</span>
+                                    )}
+                                    {goal.deadline && (
+                                      <span className="inline-flex items-center gap-1">
+                                        <Calendar className="h-3 w-3" strokeWidth={1.5} />
+                                        {goal.deadline}
+                                      </span>
+                                    )}
+                                  </span>
                                 </div>
-                                <div className="h-[3.5px] w-full overflow-hidden rounded-full bg-neutral-100">
+                                <div className="h-[4px] w-full overflow-hidden rounded-full bg-neutral-100">
                                   <motion.div
                                     initial={false}
                                     animate={{
@@ -212,10 +270,163 @@ export function GoalsView({ onNewGoal, onEditGoal }: GoalsViewProps) {
                             </div>
                           </div>
 
+                          {/* Expandable Smart Progress Calculator (for money, count, percent) */}
+                          <AnimatePresence initial={false}>
+                            {loggerOpen && trackingType !== "habit" && (
+                              <motion.div
+                                initial={{ opacity: 0, height: 0 }}
+                                animate={{ opacity: 1, height: "auto" }}
+                                exit={{ opacity: 0, height: 0 }}
+                                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                                className="overflow-hidden"
+                              >
+                                <div className="mt-3.5 space-y-2.5 rounded-2xl border border-neutral-200/80 bg-[#FAFAFA] p-3">
+                                  {/* Mode toggle: Add towards vs Set exact total */}
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="inline-flex rounded-full border border-neutral-200/80 bg-white p-0.5">
+                                      {(
+                                        [
+                                          { id: "add", label: "+ Add progress" },
+                                          { id: "set", label: "Set total" },
+                                        ] as const
+                                      ).map((m) => {
+                                        const active = logMode === m.id;
+                                        return (
+                                          <button
+                                            key={m.id}
+                                            type="button"
+                                            onClick={() => {
+                                              setLogMode(m.id);
+                                              if (m.id === "set") {
+                                                setCustomValue(String(goal.currentCount));
+                                              } else {
+                                                setCustomValue("");
+                                              }
+                                            }}
+                                            style={
+                                              active
+                                                ? { backgroundColor: "#111111", color: "#FFFFFF" }
+                                                : undefined
+                                            }
+                                            className={cn(
+                                              "cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors",
+                                              active
+                                                ? "bg-[#111111] text-white"
+                                                : "text-neutral-500 hover:text-[#111111]"
+                                            )}
+                                          >
+                                            {m.label}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => setOpenLogGoalId(null)}
+                                      aria-label="Close progress calculator"
+                                      className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-neutral-400 hover:bg-neutral-200/60 hover:text-[#111111]"
+                                    >
+                                      <X className="h-3.5 w-3.5" strokeWidth={1.6} />
+                                    </button>
+                                  </div>
+
+                                  {/* Quick preset increment chips */}
+                                  {logMode === "add" && (
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {quickSteps.map((step) => (
+                                        <button
+                                          key={step}
+                                          type="button"
+                                          onClick={() => {
+                                            const finished = incrementGoal(goal.id, step);
+                                            showToast(
+                                              finished
+                                                ? "Goal target reached!"
+                                                : `Added ${formatGoalAmount(goal, step, true)}`
+                                            );
+                                          }}
+                                          className="cursor-pointer rounded-full border border-neutral-200/90 bg-white px-2.5 py-1 text-[11.5px] font-medium tabular-nums text-[#111111] transition-colors hover:border-[#111111]"
+                                        >
+                                          +{formatGoalAmount(goal, step, true)}
+                                        </button>
+                                      ))}
+                                      {goal.currentCount > 0 && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const dec = quickSteps[0] || 1;
+                                            incrementGoal(goal.id, -dec);
+                                            showToast(
+                                              `Removed ${formatGoalAmount(goal, dec, true)}`,
+                                              "default"
+                                            );
+                                          }}
+                                          className="cursor-pointer rounded-full border border-neutral-200/80 bg-white px-2.5 py-1 text-[11.5px] font-medium tabular-nums text-neutral-500 transition-colors hover:border-neutral-300 hover:text-[#111111]"
+                                        >
+                                          -{formatGoalAmount(goal, quickSteps[0] || 1, true)}
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {/* Custom amount input */}
+                                  <form
+                                    onSubmit={(e) => {
+                                      e.preventDefault();
+                                      handleApplyCustom(goal);
+                                    }}
+                                    className="flex items-center gap-2"
+                                  >
+                                    <div className="relative flex-1">
+                                      {trackingType === "money" && (
+                                        <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[13px] font-medium text-neutral-400">
+                                          {goal.currency || "$"}
+                                        </span>
+                                      )}
+                                      <input
+                                        type="text"
+                                        inputMode="decimal"
+                                        value={customValue}
+                                        onChange={(e) => setCustomValue(e.target.value)}
+                                        placeholder={
+                                          logMode === "add"
+                                            ? trackingType === "money"
+                                              ? "Enter amount made (e.g., 2,500)"
+                                              : trackingType === "percent"
+                                              ? "Add % (e.g., 15)"
+                                              : `Add ${goal.unit || "amount"}...`
+                                            : trackingType === "money"
+                                            ? "Exact total so far..."
+                                            : trackingType === "percent"
+                                            ? "Exact % (0-100)"
+                                            : "Exact total..."
+                                        }
+                                        className={cn(
+                                          "h-9 w-full rounded-xl border border-neutral-200/90 bg-white pr-3 text-[13px] tabular-nums text-[#111111] placeholder:text-neutral-400 focus:border-[#111111] focus:outline-none",
+                                          trackingType === "money" ? "pl-7" : "pl-3"
+                                        )}
+                                      />
+                                    </div>
+                                    <SpringButton
+                                      type="submit"
+                                      size="xs"
+                                      disabled={
+                                        customValue.trim() === "" ||
+                                        (logMode === "add" && parseNumericInput(customValue) <= 0)
+                                      }
+                                    >
+                                      {logMode === "add" ? "Add" : "Save"}
+                                    </SpringButton>
+                                  </form>
+                                </div>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+
                           {/* Spacious bottom action bar — zero wrapping */}
                           <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-neutral-100 pt-3">
                             <div className="flex items-center gap-2">
-                              {goal.status === "active" && goal.frequency === "daily" && (
+                              {goal.status === "active" && trackingType === "habit" && (
                                 <SpringButton
                                   variant={doneToday ? "primary" : "secondary"}
                                   size="xs"
@@ -229,29 +440,49 @@ export function GoalsView({ onNewGoal, onEditGoal }: GoalsViewProps) {
                                 </SpringButton>
                               )}
 
-                              {goal.status === "active" && goal.frequency !== "daily" && (
+                              {goal.status === "active" && trackingType !== "habit" && (
                                 <div className="inline-flex items-center gap-1.5">
+                                  {isSmallCounter && (
+                                    <>
+                                      <SpringButton
+                                        variant="secondary"
+                                        size="icon"
+                                        onClick={() => incrementGoal(goal.id, -1)}
+                                        aria-label="Decrease progress"
+                                        className="h-7.5 w-7.5 rounded-full"
+                                      >
+                                        <Minus className="h-3.5 w-3.5" strokeWidth={1.7} />
+                                      </SpringButton>
+                                      <SpringButton
+                                        variant="primary"
+                                        size="xs"
+                                        onClick={() => {
+                                          const finished = incrementGoal(goal.id, 1);
+                                          showToast(
+                                            finished ? "Goal completed" : "Progress updated"
+                                          );
+                                        }}
+                                      >
+                                        <Plus className="h-3.5 w-3.5" strokeWidth={1.85} />
+                                        +1
+                                      </SpringButton>
+                                    </>
+                                  )}
                                   <SpringButton
-                                    variant="secondary"
-                                    size="icon"
-                                    onClick={() => incrementGoal(goal.id, -1)}
-                                    aria-label="Decrease progress"
-                                    className="h-7.5 w-7.5 rounded-full"
-                                  >
-                                    <Minus className="h-3.5 w-3.5" strokeWidth={1.7} />
-                                  </SpringButton>
-                                  <SpringButton
-                                    variant="primary"
+                                    variant={isSmallCounter ? "secondary" : "primary"}
                                     size="xs"
-                                    onClick={() => {
-                                      const finished = incrementGoal(goal.id, 1);
-                                      showToast(
-                                        finished ? "Goal completed" : "Progress updated"
-                                      );
-                                    }}
+                                    onClick={() => openLoggerFor(goal)}
                                   >
-                                    <Plus className="h-3.5 w-3.5" strokeWidth={1.85} />
-                                    Log +1
+                                    <Calculator className="h-3.5 w-3.5" strokeWidth={1.7} />
+                                    {loggerOpen
+                                      ? "Hide"
+                                      : trackingType === "money"
+                                      ? "Log amount"
+                                      : trackingType === "percent"
+                                      ? "Update %"
+                                      : isSmallCounter
+                                      ? "Custom"
+                                      : "Log progress"}
                                   </SpringButton>
                                 </div>
                               )}

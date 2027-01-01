@@ -1,4 +1,4 @@
-import type { Goal, JournalEntry } from "./types";
+import type { Goal, GoalTrackingType, JournalEntry } from "./types";
 
 export const DEFAULT_TAGS = ["Work", "Health", "Learning", "Personal"] as const;
 
@@ -142,9 +142,100 @@ export function getPromptForDate(dateKey: string): string {
   return REFLECTION_PROMPTS[hash % REFLECTION_PROMPTS.length];
 }
 
+export function getEffectiveTrackingType(goal: Goal): GoalTrackingType {
+  if (goal.trackingType) return goal.trackingType;
+  return goal.frequency === "daily" ? "habit" : "count";
+}
+
+export function formatGoalNumber(value: number, compact = false): string {
+  const clean = Number.isFinite(value) ? value : 0;
+  if (compact) {
+    const abs = Math.abs(clean);
+    if (abs >= 1_000_000_000) {
+      return `${Number((clean / 1_000_000_000).toFixed(1))}B`;
+    }
+    if (abs >= 1_000_000) {
+      return `${Number((clean / 1_000_000).toFixed(1))}M`;
+    }
+    if (abs >= 10_000) {
+      return `${Number((clean / 1_000).toFixed(1))}k`;
+    }
+  }
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(clean);
+}
+
+export function formatGoalAmount(goal: Goal, value: number, compact = false): string {
+  const type = getEffectiveTrackingType(goal);
+  if (type === "money") {
+    const sym = goal.currency || "$";
+    return `${sym}${formatGoalNumber(value, compact)}`;
+  }
+  if (type === "percent") {
+    return `${Math.round(value)}%`;
+  }
+  const num = formatGoalNumber(value, compact);
+  return goal.unit ? `${num} ${goal.unit}` : num;
+}
+
+function roundNiceStep(raw: number): number {
+  if (raw <= 1) return 1;
+  const pow = Math.pow(10, Math.floor(Math.log10(raw)));
+  const scaled = raw / pow;
+  if (scaled < 1.5) return pow;
+  if (scaled < 3.5) return 2 * pow;
+  if (scaled < 7.5) return 5 * pow;
+  return 10 * pow;
+}
+
+export function getGoalQuickSteps(goal: Goal): number[] {
+  const type = getEffectiveTrackingType(goal);
+  if (type === "percent") return [5, 10, 25];
+  const target = Math.max(1, goal.targetCount);
+  if (target <= 5) return [1];
+  if (target <= 20) return [1, 2, 5];
+  if (target <= 100) return [1, 5, 10];
+  const s1 = roundNiceStep(target * 0.01);
+  const s2 = roundNiceStep(target * 0.05);
+  const s3 = roundNiceStep(target * 0.1);
+  return Array.from(new Set([s1, s2, s3])).sort((a, b) => a - b);
+}
+
+export function parseNumericInput(raw: string): number {
+  const cleaned = raw.replace(/[^0-9.]/g, "");
+  const parsed = parseFloat(cleaned);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/**
+ * Smartly detects money targets written in natural titles like "Make $100k" or "Save ₦5,000,000".
+ */
+export function detectGoalDefaultsFromTitle(title: string): {
+  trackingType?: GoalTrackingType;
+  currency?: string;
+  targetCount?: number;
+} {
+  const moneyMatch = title.match(/([$₦£€])\s*(\d+(?:[.,]\d+)?)\s*([kKmMbB])?/);
+  if (!moneyMatch) return {};
+  const currency = moneyMatch[1];
+  const numStr = moneyMatch[2].replace(/,/g, "");
+  const suffix = (moneyMatch[3] || "").toLowerCase();
+  let amount = parseFloat(numStr);
+  if (!Number.isFinite(amount) || amount <= 0) return {};
+  if (suffix === "k") amount *= 1_000;
+  else if (suffix === "m") amount *= 1_000_000;
+  else if (suffix === "b") amount *= 1_000_000_000;
+  amount = Math.min(1_000_000_000_000, Math.round(amount));
+  if (amount < 1) return {};
+  return {
+    trackingType: "money",
+    currency,
+    targetCount: amount,
+  };
+}
+
 export function isGoalDoneToday(goal: Goal, todayKey: string = toDateKey()): boolean {
   if (goal.status === "completed") return true;
-  if (goal.frequency === "daily") {
+  if (getEffectiveTrackingType(goal) === "habit") {
     return goal.completedDates.includes(todayKey);
   }
   return goal.currentCount >= goal.targetCount;
@@ -155,24 +246,53 @@ export function getGoalProgress(goal: Goal, todayKey: string = toDateKey()): {
   target: number;
   ratio: number;
   label: string;
+  compactLabel: string;
+  remainingLabel?: string;
 } {
-  if (goal.frequency === "daily") {
+  const type = getEffectiveTrackingType(goal);
+  if (type === "habit") {
     const doneToday = goal.completedDates.includes(todayKey) ? 1 : 0;
     const recentStreak = computeDatesStreak(goal.completedDates, todayKey);
+    const label =
+      recentStreak > 0 ? `${recentStreak}d streak` : doneToday ? "Done today" : "Not yet";
     return {
       current: doneToday,
       target: 1,
       ratio: doneToday,
-      label: recentStreak > 0 ? `${recentStreak}d streak` : doneToday ? "Done today" : "Not yet",
+      label,
+      compactLabel: label,
     };
   }
-  const target = Math.max(1, goal.targetCount);
+
+  const target = type === "percent" ? 100 : Math.max(1, goal.targetCount);
   const current = Math.min(target, Math.max(0, goal.currentCount));
+  const remaining = Math.max(0, target - current);
+  const ratio = Math.min(1, current / target);
+
+  if (type === "percent") {
+    return {
+      current,
+      target: 100,
+      ratio,
+      label: `${Math.round(current)}% complete`,
+      compactLabel: `${Math.round(current)}%`,
+      remainingLabel: remaining > 0 ? `${Math.round(remaining)}% left` : "Completed",
+    };
+  }
+
+  const fullCurrent = formatGoalAmount(goal, current, false);
+  const fullTarget = formatGoalAmount(goal, target, false);
+  const compactCurrent = formatGoalAmount(goal, current, true);
+  const compactTarget = formatGoalAmount(goal, target, true);
+
   return {
     current,
     target,
-    ratio: current / target,
-    label: `${current} / ${target}`,
+    ratio,
+    label: `${fullCurrent} / ${fullTarget}`,
+    compactLabel: `${compactCurrent} / ${compactTarget}`,
+    remainingLabel:
+      remaining > 0 ? `${formatGoalAmount(goal, remaining, true)} to go` : "Target reached",
   };
 }
 
