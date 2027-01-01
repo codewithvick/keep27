@@ -461,7 +461,7 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
           id: createId("win"),
           text: clean,
           createdAt: new Date().toISOString(),
-          tag,
+          ...(tag ? { tag } : {}),
         };
         const updatedTags = tag && !entry.tags.includes(tag) ? [...entry.tags, tag] : entry.tags;
         const nextEntry: JournalEntry = {
@@ -489,7 +489,11 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
         if (entry.dateKey !== dateKey) return entry;
         return {
           ...entry,
-          wins: entry.wins.map((w) => (w.id === winId ? { ...w, text: clean, tag } : w)),
+          wins: entry.wins.map((w) =>
+            w.id === winId
+              ? { id: w.id, text: clean, createdAt: w.createdAt, ...(tag ? { tag } : {}) }
+              : w
+          ),
           updatedAt: new Date().toISOString(),
           isSample: false,
         };

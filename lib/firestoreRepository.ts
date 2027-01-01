@@ -19,14 +19,30 @@ import type {
 } from "./types";
 import { DEFAULT_TAGS, extractDisplayName } from "./utils";
 
-function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(obj)) {
-    if (v !== undefined) {
-      out[k] = v;
-    }
+/**
+ * Recursively removes `undefined` values from objects and nested arrays
+ * so Firestore SDK never throws `Unsupported field value: undefined`.
+ */
+function deepClean(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value
+      .filter((item) => item !== undefined)
+      .map((item) => deepClean(item));
   }
-  return out;
+  if (value !== null && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v !== undefined) {
+        out[k] = deepClean(v);
+      }
+    }
+    return out;
+  }
+  return value;
+}
+
+function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
+  return deepClean(obj) as Record<string, unknown>;
 }
 
 async function getAuthHeaders(
@@ -108,11 +124,11 @@ function parseProfileFromFirestore(
 
 /**
  * Cloud-backed Firestore with:
- * - Isolated per-document dirty-diff writes (one bad doc never blocks other goals/entries,
- *   and cuts Firestore writes by 20-30x!)
+ * - Deep-cleaned recursive payloads (never crashes on nested undefined fields like win.tag)
+ * - Isolated per-document dirty-diff writes (one error never blocks other goals/entries)
  * - Real-time onSnapshot cross-device sync (phone <-> PC stays live automatically)
  * - Private Vercel Blob Storage (/api/voice) for universal audio clips
- * - Per-user localStorage cache for instant offline load
+ * - Per-user localStorage cache with automatic rescue of previously unsynced local entries/goals
  */
 export class FirestoreKeep27Repository implements Keep27Repository {
   private readonly uid: string;
@@ -120,6 +136,7 @@ export class FirestoreKeep27Repository implements Keep27Repository {
   private syncedEntries = new Map<string, string>();
   private syncedGoals = new Map<string, string>();
   private syncedVoices = new Map<string, string>();
+  private lastKnownState: Keep27State | null = null;
 
   constructor(uid: string) {
     this.uid = uid;
@@ -145,21 +162,32 @@ export class FirestoreKeep27Repository implements Keep27Repository {
   }
 
   private recordSyncedState(state: Keep27State): void {
+    this.lastKnownState = state;
     this.syncedProfileJson = JSON.stringify(buildProfilePayload(state.profile));
     this.syncedEntries = new Map(
-      state.entries.map((e) => [e.id, JSON.stringify(stripUndefined(e as unknown as Record<string, unknown>))])
+      state.entries.map((e) => [
+        e.id,
+        JSON.stringify(stripUndefined(e as unknown as Record<string, unknown>)),
+      ])
     );
     this.syncedGoals = new Map(
-      state.goals.map((g) => [g.id, JSON.stringify(stripUndefined(g as unknown as Record<string, unknown>))])
+      state.goals.map((g) => [
+        g.id,
+        JSON.stringify(stripUndefined(g as unknown as Record<string, unknown>)),
+      ])
     );
     this.syncedVoices = new Map(
-      state.voiceNotes.map((v) => [v.id, JSON.stringify(stripUndefined(v as unknown as Record<string, unknown>))])
+      state.voiceNotes.map((v) => [
+        v.id,
+        JSON.stringify(stripUndefined(v as unknown as Record<string, unknown>)),
+      ])
     );
   }
 
   async loadState(): Promise<Keep27State | null> {
+    const cached = this.loadUserCache();
     const db = getFirebaseDb();
-    if (!db) return this.loadUserCache();
+    if (!db) return cached;
 
     try {
       const userRef = doc(db, "users", this.uid);
@@ -170,32 +198,61 @@ export class FirestoreKeep27Repository implements Keep27Repository {
         getDocs(collection(db, "users", this.uid, "voiceNotes")),
       ]);
 
-      const entries: JournalEntry[] = entriesSnap.docs
+      const remoteEntries: JournalEntry[] = entriesSnap.docs
         .map((d) => d.data() as JournalEntry)
         .sort((a, b) => b.dateKey.localeCompare(a.dateKey));
-      const goals: Goal[] = goalsSnap.docs
+      const remoteGoals: Goal[] = goalsSnap.docs
         .map((d) => d.data() as Goal)
         .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
-      const voiceNotes: VoiceNote[] = voicesSnap.docs
+      const remoteVoices: VoiceNote[] = voicesSnap.docs
         .map((d) => d.data() as VoiceNote)
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-      if (!userSnap.exists() && entries.length === 0 && goals.length === 0) {
-        return null;
+      if (!userSnap.exists() && remoteEntries.length === 0 && remoteGoals.length === 0) {
+        return cached;
       }
 
-      const state: Keep27State = {
-        profile: parseProfileFromFirestore(userSnap.data() as Record<string, unknown> | undefined),
-        entries,
-        goals,
-        voiceNotes,
+      const profile = parseProfileFromFirestore(
+        userSnap.data() as Record<string, unknown> | undefined
+      );
+
+      // Rescue any locally cached real entries/goals that failed to upload previously
+      // (only when remote collection is completely empty so intentional deletes never resurrect)
+      const rescuedEntries =
+        remoteEntries.length === 0 && cached?.entries?.length
+          ? cached.entries.filter((e) => !e.isSample)
+          : remoteEntries;
+      const rescuedGoals =
+        remoteGoals.length === 0 && cached?.goals?.length
+          ? cached.goals.filter((g) => !g.isSample)
+          : remoteGoals;
+
+      const remoteSnapshotState: Keep27State = {
+        profile,
+        entries: remoteEntries,
+        goals: remoteGoals,
+        voiceNotes: remoteVoices,
+      };
+      // Record ONLY what is actually confirmed in Firestore so any rescued items immediately upload!
+      this.recordSyncedState(remoteSnapshotState);
+
+      const finalState: Keep27State = {
+        profile,
+        entries: rescuedEntries,
+        goals: rescuedGoals,
+        voiceNotes: remoteVoices,
       };
 
-      this.recordSyncedState(state);
-      this.saveUserCache(state);
-      return state;
+      this.lastKnownState = finalState;
+      this.saveUserCache(finalState);
+
+      if (rescuedEntries.length > remoteEntries.length || rescuedGoals.length > remoteGoals.length) {
+        void this.saveState(finalState);
+      }
+
+      return finalState;
     } catch {
-      return this.loadUserCache();
+      return cached;
     }
   }
 
@@ -203,11 +260,16 @@ export class FirestoreKeep27Repository implements Keep27Repository {
     const db = getFirebaseDb();
     if (!db) return () => {};
 
-    let latestProfile: UserProfile | null = null;
-    let latestEntries: JournalEntry[] | null = null;
-    let latestGoals: Goal[] | null = null;
-    let latestVoices: VoiceNote[] | null = null;
-    const initialized = { profile: false, entries: false, goals: false, voices: false };
+    let latestProfile: UserProfile | null = this.lastKnownState?.profile ?? null;
+    let latestEntries: JournalEntry[] = this.lastKnownState?.entries ?? [];
+    let latestGoals: Goal[] = this.lastKnownState?.goals ?? [];
+    let latestVoices: VoiceNote[] = this.lastKnownState?.voiceNotes ?? [];
+    const initialized = {
+      profile: Boolean(latestProfile),
+      entries: Boolean(this.lastKnownState),
+      goals: Boolean(this.lastKnownState),
+      voices: Boolean(this.lastKnownState),
+    };
 
     const emitIfReady = () => {
       if (
@@ -221,9 +283,9 @@ export class FirestoreKeep27Repository implements Keep27Repository {
       }
       const next: Keep27State = {
         profile: latestProfile,
-        entries: latestEntries ?? [],
-        goals: latestGoals ?? [],
-        voiceNotes: latestVoices ?? [],
+        entries: latestEntries,
+        goals: latestGoals,
+        voiceNotes: latestVoices,
       };
       this.recordSyncedState(next);
       this.saveUserCache(next);
@@ -288,9 +350,10 @@ export class FirestoreKeep27Repository implements Keep27Repository {
       unsubGoals();
       unsubVoices();
     };
-  }
+  };
 
   async saveState(state: Keep27State): Promise<void> {
+    this.lastKnownState = state;
     this.saveUserCache(state);
 
     const db = getFirebaseDb();
@@ -298,95 +361,100 @@ export class FirestoreKeep27Repository implements Keep27Repository {
 
     const tasks: Array<Promise<void>> = [];
 
+    const runIsolated = (label: string, fn: () => Promise<void>) => {
+      tasks.push(
+        (async () => {
+          try {
+            await fn();
+          } catch (err) {
+            console.error(`[keep27 sync] failed to write ${label}:`, err);
+          }
+        })()
+      );
+    };
+
     // 1. Profile (write only if changed)
     const profilePayload = buildProfilePayload(state.profile);
     const profileJson = JSON.stringify(profilePayload);
     if (profileJson !== this.syncedProfileJson) {
-      tasks.push(
-        setDoc(
+      runIsolated("profile", async () => {
+        await setDoc(
           doc(db, "users", this.uid),
           { ...profilePayload, updatedAt: new Date().toISOString() },
           { merge: true }
-        ).then(() => {
-          this.syncedProfileJson = profileJson;
-        })
-      );
+        );
+        this.syncedProfileJson = profileJson;
+      });
     }
 
-    // 2. Entries (dirty-diff isolated writes & deletes)
+    // 2. Entries (deep-cleaned, dirty-diff isolated writes & deletes)
     const nextEntryIds = new Set<string>();
     for (const entry of state.entries) {
       nextEntryIds.add(entry.id);
       const payload = stripUndefined(entry as unknown as Record<string, unknown>);
       const json = JSON.stringify(payload);
       if (this.syncedEntries.get(entry.id) !== json) {
-        tasks.push(
-          setDoc(doc(db, "users", this.uid, "entries", entry.id), payload).then(() => {
-            this.syncedEntries.set(entry.id, json);
-          })
-        );
+        runIsolated(`entry/${entry.id}`, async () => {
+          await setDoc(doc(db, "users", this.uid, "entries", entry.id), payload);
+          this.syncedEntries.set(entry.id, json);
+        });
       }
     }
     for (const oldId of Array.from(this.syncedEntries.keys())) {
       if (!nextEntryIds.has(oldId)) {
-        tasks.push(
-          deleteDoc(doc(db, "users", this.uid, "entries", oldId)).then(() => {
-            this.syncedEntries.delete(oldId);
-          })
-        );
+        runIsolated(`delete entry/${oldId}`, async () => {
+          await deleteDoc(doc(db, "users", this.uid, "entries", oldId));
+          this.syncedEntries.delete(oldId);
+        });
       }
     }
 
-    // 3. Goals (dirty-diff isolated writes & deletes)
+    // 3. Goals (deep-cleaned, dirty-diff isolated writes & deletes)
     const nextGoalIds = new Set<string>();
     for (const goal of state.goals) {
       nextGoalIds.add(goal.id);
       const payload = stripUndefined(goal as unknown as Record<string, unknown>);
       const json = JSON.stringify(payload);
       if (this.syncedGoals.get(goal.id) !== json) {
-        tasks.push(
-          setDoc(doc(db, "users", this.uid, "goals", goal.id), payload).then(() => {
-            this.syncedGoals.set(goal.id, json);
-          })
-        );
+        runIsolated(`goal/${goal.id}`, async () => {
+          await setDoc(doc(db, "users", this.uid, "goals", goal.id), payload);
+          this.syncedGoals.set(goal.id, json);
+        });
       }
     }
     for (const oldId of Array.from(this.syncedGoals.keys())) {
       if (!nextGoalIds.has(oldId)) {
-        tasks.push(
-          deleteDoc(doc(db, "users", this.uid, "goals", oldId)).then(() => {
-            this.syncedGoals.delete(oldId);
-          })
-        );
+        runIsolated(`delete goal/${oldId}`, async () => {
+          await deleteDoc(doc(db, "users", this.uid, "goals", oldId));
+          this.syncedGoals.delete(oldId);
+        });
       }
     }
 
-    // 4. Voice notes (dirty-diff isolated writes & deletes)
+    // 4. Voice notes (deep-cleaned, dirty-diff isolated writes & deletes)
     const nextVoiceIds = new Set<string>();
     for (const vn of state.voiceNotes) {
       nextVoiceIds.add(vn.id);
       const payload = stripUndefined(vn as unknown as Record<string, unknown>);
       const json = JSON.stringify(payload);
       if (this.syncedVoices.get(vn.id) !== json) {
-        tasks.push(
-          setDoc(doc(db, "users", this.uid, "voiceNotes", vn.id), payload).then(() => {
-            this.syncedVoices.set(vn.id, json);
-          })
-        );
+        runIsolated(`voiceNote/${vn.id}`, async () => {
+          await setDoc(doc(db, "users", this.uid, "voiceNotes", vn.id), payload);
+          this.syncedVoices.set(vn.id, json);
+        });
       }
     }
     for (const oldId of Array.from(this.syncedVoices.keys())) {
       if (!nextVoiceIds.has(oldId)) {
-        tasks.push(
-          deleteDoc(doc(db, "users", this.uid, "voiceNotes", oldId)).then(() => {
-            this.syncedVoices.delete(oldId);
-          })
-        );
+        runIsolated(`delete voiceNote/${oldId}`, async () => {
+          await deleteDoc(doc(db, "users", this.uid, "voiceNotes", oldId));
+          this.syncedVoices.delete(oldId);
+        });
       }
     }
 
     if (tasks.length > 0) {
-      await Promise.allSettled(tasks);
+      await Promise.all(tasks);
     }
   }
 
