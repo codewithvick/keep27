@@ -280,9 +280,16 @@ export function SettingsView({ onBack }: SettingsViewProps) {
             />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-[15px] font-semibold tracking-[-0.02em] text-[#111111]">
-              {state.profile.name}
-            </h2>
+            <div className="flex items-center gap-2">
+              <h2 className="truncate text-[15px] font-semibold tracking-[-0.02em] text-[#111111]">
+                {state.profile.name}
+              </h2>
+              {birthday.valid && birthday.age !== undefined && (
+                <span className="shrink-0 rounded-full border border-neutral-200/80 bg-[#FAFAFA] px-2 py-0.5 text-[11px] font-medium tabular-nums text-neutral-600">
+                  Age {birthday.age}
+                </span>
+              )}
+            </div>
             <p className="truncate text-[12px] text-neutral-500">
               {user?.email || `Avatar seed · ${state.profile.avatarSeed}`}
             </p>
@@ -390,10 +397,12 @@ export function SettingsView({ onBack }: SettingsViewProps) {
             }
             rightSlot={
               birthday.valid ? (
-                <span className="text-[11px] font-medium text-neutral-500">
+                <span className="text-[11px] font-medium tabular-nums text-neutral-500">
                   {birthday.isToday
-                    ? "Happy Birthday today!"
-                    : `In ${birthday.daysUntil}d · ${birthday.formattedDate}`}
+                    ? birthday.age !== undefined
+                      ? `Turning ${birthday.age} today!`
+                      : "Happy Birthday today!"
+                    : `${birthday.age !== undefined ? `${birthday.age} yrs · ` : ""}In ${birthday.daysUntil}d`}
                 </span>
               ) : undefined
             }

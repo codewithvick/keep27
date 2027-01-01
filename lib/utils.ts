@@ -231,6 +231,7 @@ export function getBirthdayInfo(birthDate?: string): {
   valid: boolean;
   isToday: boolean;
   daysUntil: number;
+  age?: number;
   turningAge?: number;
   formattedDate?: string;
 } {
@@ -242,7 +243,17 @@ export function getBirthdayInfo(birthDate?: string): {
 
   const now = new Date();
   const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const birthMid = new Date(y, m - 1, d);
   const isToday = now.getMonth() + 1 === m && now.getDate() === d;
+
+  let age: number | undefined;
+  if (y > 1900 && birthMid <= todayMid) {
+    let computed = now.getFullYear() - y;
+    const hadBirthday =
+      now.getMonth() + 1 > m || (now.getMonth() + 1 === m && now.getDate() >= d);
+    if (!hadBirthday) computed -= 1;
+    if (computed >= 0) age = computed;
+  }
 
   let nextBday = new Date(now.getFullYear(), m - 1, d);
   if (nextBday < todayMid) {
@@ -262,6 +273,7 @@ export function getBirthdayInfo(birthDate?: string): {
     valid: true,
     isToday,
     daysUntil,
+    age,
     turningAge,
     formattedDate,
   };

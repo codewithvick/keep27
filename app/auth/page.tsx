@@ -9,7 +9,7 @@ import { BrandMark } from "@/components/BrandMark";
 import { CustomDatePicker } from "@/components/ui/CustomDatePicker";
 import { SpringButton } from "@/components/ui/SpringButton";
 import { useAuth } from "@/lib/useAuth";
-import { AVATAR_SEEDS, cn, getDiceBearUrl } from "@/lib/utils";
+import { AVATAR_SEEDS, cn, getBirthdayInfo, getDiceBearUrl } from "@/lib/utils";
 
 type AuthMode = "signup" | "signin";
 
@@ -25,6 +25,7 @@ export default function AuthPage() {
   const [avatarSeed, setAvatarSeed] = useState<string>("Soren");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const birthdayInfo = getBirthdayInfo(birthDate);
 
   useEffect(() => {
     if (!loading && user) {
@@ -215,6 +216,13 @@ export default function AuthPage() {
                     <span>
                       Birthday <span className="text-neutral-400">(optional)</span>
                     </span>
+                  }
+                  rightSlot={
+                    birthdayInfo.valid && birthdayInfo.age !== undefined ? (
+                      <span className="text-[11.5px] font-medium tabular-nums text-neutral-600">
+                        Age {birthdayInfo.age}
+                      </span>
+                    ) : undefined
                   }
                 />
               </>

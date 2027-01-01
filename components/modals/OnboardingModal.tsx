@@ -18,7 +18,13 @@ import { CustomDatePicker } from "@/components/ui/CustomDatePicker";
 import { SpringButton } from "@/components/ui/SpringButton";
 import { VoiceRecorder } from "@/components/audio/VoiceRecorder";
 import type { GoalCategory, GoalFrequency, UserProfile } from "@/lib/types";
-import { AVATAR_SEEDS, MAX_DAILY_VOICE_NOTES, cn, getDiceBearUrl } from "@/lib/utils";
+import {
+  AVATAR_SEEDS,
+  MAX_DAILY_VOICE_NOTES,
+  cn,
+  getBirthdayInfo,
+  getDiceBearUrl,
+} from "@/lib/utils";
 
 interface OnboardingModalProps {
   open: boolean;
@@ -87,6 +93,7 @@ export function OnboardingModal({
   const [firstWin, setFirstWin] = useState("");
   const [savedBasics, setSavedBasics] = useState(false);
   const initializedRef = useRef(false);
+  const birthdayInfo = getBirthdayInfo(birthDate);
 
   // Initialize form fields only once when the modal opens so background sync never wipes selections
   useEffect(() => {
@@ -291,6 +298,15 @@ export function OnboardingModal({
                             <Cake className="h-3.5 w-3.5 text-neutral-400" strokeWidth={1.6} />
                             Date of birth <span className="text-neutral-400">(optional)</span>
                           </span>
+                        }
+                        rightSlot={
+                          birthdayInfo.valid && birthdayInfo.age !== undefined ? (
+                            <span className="text-[11.5px] font-medium tabular-nums text-neutral-600">
+                              {birthdayInfo.isToday
+                                ? `Happy ${birthdayInfo.age}th today!`
+                                : `${birthdayInfo.age} years old`}
+                            </span>
+                          ) : undefined
                         }
                       />
                     </div>
