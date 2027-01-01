@@ -88,6 +88,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           ...(options?.birthDate ? { birthDate: options.birthDate } : {}),
           reminderEnabled: false,
           reminderTime: "20:30",
+          onboardingCompleted: false,
           customTags: [...DEFAULT_TAGS],
           installBannerDismissed: false,
           seeded: false,

@@ -14,6 +14,7 @@ import { QuickActionSheet } from "@/components/modals/QuickActionSheet";
 import { GoalSheet } from "@/components/modals/GoalSheet";
 import { JournalSheet } from "@/components/modals/JournalSheet";
 import { VoiceRecordSheet } from "@/components/modals/VoiceRecordSheet";
+import { OnboardingModal } from "@/components/modals/OnboardingModal";
 import { useAuth } from "@/lib/useAuth";
 import { useKeep27Store } from "@/lib/useKeep27Store";
 import { useToast } from "@/components/ui/ToastProvider";
@@ -28,8 +29,10 @@ export default function AppWorkspacePage() {
     todayKey,
     todayEntry,
     allTags,
+    addWin,
     addGoal,
     updateGoal,
+    updateProfile,
     saveJournalEntry,
     addVoiceNote,
     addCustomTag,
@@ -194,6 +197,21 @@ export default function AppWorkspacePage() {
           saveJournalEntry(data);
           showToast("Entry saved");
         }}
+      />
+
+      {/* First-Time New Year Onboarding Flow */}
+      <OnboardingModal
+        open={hydrated && !state.profile.onboardingCompleted}
+        profile={state.profile}
+        todayKey={todayKey}
+        usedVoicesToday={state.voiceNotes.filter((v) => v.dateKey === todayKey).length}
+        onUpdateProfile={updateProfile}
+        onAddGoal={addGoal}
+        onAddWin={(text) => addWin(text, todayKey)}
+        onSaveVoice={async (payload) => {
+          await addVoiceNote(payload);
+        }}
+        onComplete={() => showToast("Welcome to keep27")}
       />
     </div>
   );

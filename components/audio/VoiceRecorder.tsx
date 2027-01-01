@@ -7,24 +7,6 @@ import { SpringButton } from "@/components/ui/SpringButton";
 import { ensureUniversalAudioBlob } from "@/lib/audioFormat";
 import { MAX_DAILY_VOICE_NOTES, MAX_VOICE_DURATION_SEC, formatDuration } from "@/lib/utils";
 
-interface SpeechRecognitionEventLike {
-  resultIndex: number;
-  results: ArrayLike<{
-    isFinal: boolean;
-    0: { transcript: string };
-  }>;
-}
-
-interface SpeechRecognitionLike {
-  continuous: boolean;
-  interimResults: boolean;
-  lang: string;
-  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  onerror: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-}
-
 interface VoiceRecorderProps {
   dateKey: string;
   usedForDate?: number;
@@ -43,7 +25,6 @@ interface VoiceRecorderProps {
 
 function pickSupportedMimeType(): string {
   if (typeof MediaRecorder === "undefined") return "audio/mp4";
-  // Prefer MP4/AAC first for universal iOS Safari + Android + Desktop playback
   const candidates = [
     "audio/mp4;codecs=mp4a.40.2",
     "audio/mp4",
@@ -75,6 +56,10 @@ function downsampleWaveform(samples: number[], bars: number = 32): number[] {
   return result;
 }
 
+/**
+ * Clean audio-only voice recorder (zero background live transcription while talking;
+ * transcription only runs on demand when the user taps A→ on a saved clip).
+ */
 export function VoiceRecorder({
   dateKey,
   usedForDate = 0,
@@ -84,12 +69,12 @@ export function VoiceRecorder({
 }: VoiceRecorderProps) {
   const remainingToday = Math.max(0, maxPerDay - usedForDate);
   const limitReached = remainingToday <= 0;
+
   const [phase, setPhase] = useState<"idle" | "recording" | "paused" | "review">("idle");
   const [elapsedSec, setElapsedSec] = useState(0);
   const [liveBars, setLiveBars] = useState<number[]>(() => Array(28).fill(0.14));
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [title, setTitle] = useState("");
-  const [transcript, setTranscript] = useState("");
   const [saving, setSaving] = useState(false);
 
   const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
@@ -105,7 +90,6 @@ export function VoiceRecorder({
   const rafRef = useRef<number | null>(null);
   const timerRef = useRef<number | null>(null);
   const recordedLevelsRef = useRef<number[]>([]);
-  const speechRef = useRef<SpeechRecognitionLike | null>(null);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const elapsedRef = useRef(0);
 
@@ -117,14 +101,6 @@ export function VoiceRecorder({
     if (timerRef.current) {
       window.clearInterval(timerRef.current);
       timerRef.current = null;
-    }
-    if (speechRef.current) {
-      try {
-        speechRef.current.stop();
-      } catch {
-        // Ignore stop errors
-      }
-      speechRef.current = null;
     }
     if (audioCtxRef.current) {
       void audioCtxRef.current.close().catch(() => {});
@@ -168,6 +144,7 @@ export function VoiceRecorder({
   }, []);
 
   const startRecording = async () => {
+    if (limitReached) return;
     setErrorMsg(null);
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
       setErrorMsg("Audio recording is not supported in this browser.");
@@ -187,7 +164,6 @@ export function VoiceRecorder({
       recordedLevelsRef.current = [];
       elapsedRef.current = 0;
       setElapsedSec(0);
-      setTranscript("");
       setRecordedMime(recorder.mimeType || mime || "audio/webm");
 
       recorder.ondataavailable = (e) => {
@@ -209,7 +185,6 @@ export function VoiceRecorder({
         cleanupHardware();
       };
 
-      // AudioContext for real-time minimalist waveform
       const AudioCtx =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -222,42 +197,6 @@ export function VoiceRecorder({
         audioCtxRef.current = ctx;
         analyserRef.current = analyser;
         startVisualizerLoop();
-      }
-
-      // Optional progressive-enhancement live transcript via Web Speech API
-      const SpeechCtor =
-        (window as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike })
-          .SpeechRecognition ||
-        (window as unknown as { webkitSpeechRecognition?: new () => SpeechRecognitionLike })
-          .webkitSpeechRecognition;
-
-      if (SpeechCtor) {
-        try {
-          const recognition = new SpeechCtor();
-          recognition.continuous = true;
-          recognition.interimResults = true;
-          recognition.lang = "en-US";
-          let finalized = "";
-          recognition.onresult = (event) => {
-            let interim = "";
-            for (let i = event.resultIndex; i < event.results.length; i++) {
-              const seg = event.results[i][0]?.transcript ?? "";
-              if (event.results[i].isFinal) {
-                finalized += `${seg} `;
-              } else {
-                interim += seg;
-              }
-            }
-            setTranscript((finalized + interim).trim());
-          };
-          recognition.onerror = () => {
-            // Silently degrade — audio recording itself continues unaffected
-          };
-          recognition.start();
-          speechRef.current = recognition;
-        } catch {
-          // Ignore SpeechRecognition errors
-        }
       }
 
       mediaRecorderRef.current = recorder;
@@ -329,7 +268,6 @@ export function VoiceRecorder({
     setElapsedSec(0);
     elapsedRef.current = 0;
     setLiveBars(Array(28).fill(0.14));
-    setTranscript("");
     setTitle("");
     setErrorMsg(null);
     setPhase("idle");
@@ -357,11 +295,10 @@ export function VoiceRecorder({
       const prepared = await ensureUniversalAudioBlob(recordedBlob, recordedMime);
       await onSave({
         dateKey,
-        title: title.trim() || `Voice reflection · ${nowLabel}`,
+        title: title.trim() || `Voice note · ${nowLabel}`,
         durationSec: Math.max(1, elapsedSec),
         mimeType: prepared.mimeType,
         blob: prepared.blob,
-        transcript: transcript.trim() || undefined,
         waveform: downsampleWaveform(recordedLevelsRef.current, 32),
       });
       resetRecording();
@@ -379,7 +316,6 @@ export function VoiceRecorder({
         </div>
       )}
 
-      {/* Waveform visualizer & timer surface */}
       <div className="flex flex-col items-center rounded-2xl border border-neutral-200/70 bg-[#FAFAFA] px-4 py-6">
         <div className="mb-3 flex items-center gap-2">
           <span
@@ -410,7 +346,6 @@ export function VoiceRecorder({
             : `${remainingToday} of ${maxPerDay} free voice notes left today · max ${formatDuration(MAX_VOICE_DURATION_SEC)}`}
         </p>
 
-        {/* Minimalist 28-bar waveform */}
         <div
           aria-hidden="true"
           className="mt-5 flex h-12 w-full items-center justify-center gap-[3px]"
@@ -428,7 +363,6 @@ export function VoiceRecorder({
           ))}
         </div>
 
-        {/* Controls */}
         <div className="mt-6 flex items-center gap-3">
           {phase === "idle" && (
             <motion.button
@@ -462,7 +396,7 @@ export function VoiceRecorder({
                 type="button"
                 whileTap={{ scale: 0.94 }}
                 onClick={stopRecording}
-                className="inline-flex h-10 items-center gap-2 rounded-full bg-[#111111] px-5 text-[13.5px] font-medium text-[#FAFAFA] hover:bg-neutral-800"
+                className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-[#111111] px-5 text-[13.5px] font-medium text-[#FAFAFA] hover:bg-neutral-800"
               >
                 <Square className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
                 Stop
@@ -475,6 +409,7 @@ export function VoiceRecorder({
               <audio
                 ref={previewAudioRef}
                 src={previewUrl}
+                playsInline
                 onEnded={() => setPreviewPlaying(false)}
                 className="hidden"
               />
@@ -510,8 +445,7 @@ export function VoiceRecorder({
         </div>
       </div>
 
-      {/* Review details (title + optional transcript / summary) */}
-      {(phase === "review" || transcript.length > 0) && (
+      {phase === "review" && (
         <div className="space-y-3">
           <div>
             <label
@@ -529,23 +463,10 @@ export function VoiceRecorder({
               className="h-10 w-full rounded-xl border border-neutral-200/80 bg-[#FAFAFA] px-3.5 text-[13.5px] text-[#111111] placeholder:text-neutral-400 focus:border-[#111111] focus:bg-white focus:outline-none"
             />
           </div>
-
-          <div>
-            <label
-              htmlFor="voice-transcript"
-              className="mb-1.5 block text-[12px] font-medium text-neutral-500"
-            >
-              Transcript / summary note <span className="text-neutral-400">(optional)</span>
-            </label>
-            <textarea
-              id="voice-transcript"
-              rows={3}
-              value={transcript}
-              onChange={(e) => setTranscript(e.target.value)}
-              placeholder="Auto-transcribed when supported, or jot a quick highlight..."
-              className="w-full resize-none rounded-xl border border-neutral-200/80 bg-[#FAFAFA] p-3 text-[13.5px] leading-relaxed text-[#111111] placeholder:text-neutral-400 focus:border-[#111111] focus:bg-white focus:outline-none"
-            />
-          </div>
+          <p className="text-[11.5px] text-neutral-400">
+            You can transcribe this note anytime later by tapping{" "}
+            <span className="font-semibold text-[#111111]">A→</span>.
+          </p>
         </div>
       )}
 

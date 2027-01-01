@@ -123,6 +123,7 @@ export class FirestoreKeep27Repository implements Keep27Repository {
           typeof data.reminderTime === "string" && data.reminderTime
             ? data.reminderTime
             : "20:30",
+        onboardingCompleted: Boolean(data.onboardingCompleted),
         customTags:
           Array.isArray(data.customTags) && data.customTags.length > 0
             ? (data.customTags as string[])
@@ -162,6 +163,7 @@ export class FirestoreKeep27Repository implements Keep27Repository {
           birthDate: state.profile.birthDate || null,
           reminderEnabled: Boolean(state.profile.reminderEnabled),
           reminderTime: state.profile.reminderTime || "20:30",
+          onboardingCompleted: Boolean(state.profile.onboardingCompleted),
           customTags: state.profile.customTags,
           installBannerDismissed: state.profile.installBannerDismissed,
           seeded: state.profile.seeded,

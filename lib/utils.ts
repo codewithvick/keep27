@@ -2,7 +2,7 @@ import type { Goal, JournalEntry } from "./types";
 
 export const DEFAULT_TAGS = ["Work", "Health", "Learning", "Personal"] as const;
 
-export const MAX_DAILY_VOICE_NOTES = 3;
+export const MAX_DAILY_VOICE_NOTES = 5;
 export const MAX_VOICE_DURATION_SEC = 120; // 2 minutes max per clip
 
 export const AVATAR_SEEDS = [

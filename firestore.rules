@@ -23,6 +23,7 @@ service cloud.firestore {
     //   - birthDate: string | null (optional, YYYY-MM-DD or empty string)
     //   - reminderEnabled: bool (optional)
     //   - reminderTime: string | null (optional, HH:MM 24-hour time or empty string)
+    //   - onboardingCompleted: bool (optional)
     //   - createdAt: timestamp (optional, immutable once set; must equal request.time on create)
     //   - updatedAt: timestamp | string (optional, ISO 8601 string <= 64 chars or timestamp)
     //
@@ -187,6 +188,7 @@ service cloud.firestore {
           'birthDate',
           'reminderEnabled',
           'reminderTime',
+          'onboardingCompleted',
           'createdAt',
           'updatedAt'
         ]) &&
@@ -206,6 +208,7 @@ service cloud.firestore {
         (!('birthDate' in data) || data.birthDate == null || data.birthDate == '' || isValidDateKey(data.birthDate)) &&
         (!('reminderEnabled' in data) || data.reminderEnabled is bool) &&
         (!('reminderTime' in data) || data.reminderTime == null || data.reminderTime == '' || isValidTimeString(data.reminderTime)) &&
+        (!('onboardingCompleted' in data) || data.onboardingCompleted is bool) &&
         (!('createdAt' in data) || data.createdAt is timestamp) &&
         (!('updatedAt' in data) || isValidTimestampOrDateString(data.updatedAt));
     }

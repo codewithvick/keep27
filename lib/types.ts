@@ -67,6 +67,7 @@ export interface UserProfile {
   birthDate?: string; // YYYY-MM-DD
   reminderEnabled?: boolean;
   reminderTime?: string; // HH:MM
+  onboardingCompleted?: boolean;
   customTags: string[];
   installBannerDismissed: boolean;
   seeded: boolean;

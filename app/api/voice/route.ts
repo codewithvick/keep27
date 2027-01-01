@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { del, get, list, put } from "@vercel/blob";
 
 const MAX_AUDIO_BYTES = 4_500_000; // 4.5 MB ceiling
-const MAX_DAILY_UPLOADS = 3;
+const MAX_DAILY_UPLOADS = 5;
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]{3,80}$/;
 
 async function verifyFirebaseUser(req: NextRequest): Promise<string | null> {
