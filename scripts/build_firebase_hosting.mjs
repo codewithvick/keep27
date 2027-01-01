@@ -23,7 +23,7 @@ try {
     env: {
       ...process.env,
       FIREBASE_STATIC_EXPORT: "1",
-      NEXT_PUBLIC_APP_URL: "https://keep27-journal-app.web.app",
+      NEXT_PUBLIC_APP_URL: "https://keep27.web.app",
       NEXT_PUBLIC_API_BASE_URL: "https://keep27.vercel.app",
     },
   });

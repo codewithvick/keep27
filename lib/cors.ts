@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 const ALLOWED_ORIGINS = new Set([
   "https://keep27.vercel.app",
+  "https://keep27.web.app",
+  "https://keep27.firebaseapp.com",
   "https://keep27-journal-app.web.app",
   "https://keep27-journal-app.firebaseapp.com",
   "http://localhost:3000",
