@@ -71,7 +71,7 @@ export function SettingsView({ onBack }: SettingsViewProps) {
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const isPro = state.profile.plan === "pro";
-  const isFounder = isHqAdminEmail(user?.email);
+  const isFounder = Boolean(user?.emailVerified && isHqAdminEmail(user?.email));
 
   useEffect(() => {
     setNameInput(state.profile.name);

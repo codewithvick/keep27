@@ -31,6 +31,8 @@ export default function AppWorkspacePage() {
     todayEntry,
     allTags,
     addWin,
+    setTodayMood,
+    setTodayEnergy,
     addGoal,
     updateGoal,
     updateProfile,
@@ -229,6 +231,8 @@ export default function AppWorkspacePage() {
         onUpdateProfile={updateProfile}
         onAddGoal={addGoal}
         onAddWin={(text) => addWin(text, todayKey)}
+        onSetMood={setTodayMood}
+        onSetEnergy={setTodayEnergy}
         onSaveVoice={async (payload) => {
           await addVoiceNote(payload);
         }}

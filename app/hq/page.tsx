@@ -91,7 +91,7 @@ export default function FounderHqPage() {
   const { user, loading: authLoading } = useAuth();
   const { showToast } = useToast();
 
-  const isAllowed = Boolean(user && isHqAdminEmail(user.email));
+  const isAllowed = Boolean(user?.emailVerified && isHqAdminEmail(user.email));
 
   const [rows, setRows] = useState<HqUserRow[]>([]);
   const [storage, setStorage] = useState<HqStorageTelemetry | null>(null);

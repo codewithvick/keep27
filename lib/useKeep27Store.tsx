@@ -126,7 +126,7 @@ function ensureEntryForDate(entries: JournalEntry[], dateKey: string): [JournalE
   const existing = entries.find((e) => e.dateKey === dateKey);
   if (existing) return [existing, entries];
   const created: JournalEntry = {
-    id: createId("entry"),
+    id: `entry_${dateKey}`,
     dateKey,
     prompt: getPromptForDate(dateKey),
     reflection: "",
@@ -144,6 +144,7 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const saveTimerRef = useRef<number | null>(null);
   const skipNextSaveRef = useRef(false);
+  const hasPendingDebounceRef = useRef(false);
   const repoRef = useRef<Keep27Repository>(localRepository);
 
   const [todayKey, setTodayKey] = useState<string>(() => toDateKey());
@@ -269,6 +270,8 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
     if (!repo.subscribeState) return;
 
     const unsubscribe = repo.subscribeState((remote) => {
+      // Never let an earlier server ack clobber a brand-new local tap still inside its debounce window
+      if (hasPendingDebounceRef.current) return;
       const realName = extractDisplayName(user.displayName, user.email);
       const loadedName = remote.profile.name?.trim();
       const bestName =
@@ -311,9 +314,11 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
     if (saveTimerRef.current) {
       window.clearTimeout(saveTimerRef.current);
     }
+    hasPendingDebounceRef.current = true;
     saveTimerRef.current = window.setTimeout(() => {
+      hasPendingDebounceRef.current = false;
       void repoRef.current.saveState(state);
-    }, 240);
+    }, 120);
 
     return () => {
       if (saveTimerRef.current) {

@@ -10,14 +10,24 @@ import {
 import { getFirebaseAuth, getFirebaseDb } from "./firebase";
 import { storageRepository as localRepository } from "./storage";
 import type {
+  EnergyLevel,
   Goal,
   JournalEntry,
   Keep27Repository,
   Keep27State,
+  MoodLevel,
   UserProfile,
   VoiceNote,
 } from "./types";
 import { DEFAULT_TAGS, extractDisplayName } from "./utils";
+
+const VALID_MOODS = new Set<MoodLevel>([
+  "calm",
+  "focused",
+  "energized",
+  "reflective",
+  "tired",
+]);
 
 /**
  * Recursively removes `undefined` values from objects and nested arrays
@@ -45,6 +55,179 @@ function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<strin
   return deepClean(obj) as Record<string, unknown>;
 }
 
+/**
+ * Merges any duplicate entries that share the same dateKey (e.g., created concurrently
+ * on phone + PC while offline) so tone, energy, wins, and reflections are never hidden.
+ */
+function mergeEntriesByDate(entries: JournalEntry[]): JournalEntry[] {
+  const byDate = new Map<string, JournalEntry>();
+  const sorted = [...entries].sort((a, b) =>
+    (b.updatedAt || "").localeCompare(a.updatedAt || "")
+  );
+
+  for (const entry of sorted) {
+    const existing = byDate.get(entry.dateKey);
+    if (!existing) {
+      byDate.set(entry.dateKey, entry);
+      continue;
+    }
+
+    // Prefer deterministic `entry_YYYY-MM-DD` id when present, else keep newest
+    const preferredId =
+      existing.id === `entry_${entry.dateKey}`
+        ? existing.id
+        : entry.id === `entry_${entry.dateKey}`
+        ? entry.id
+        : existing.id;
+
+    const seenWinIds = new Set(existing.wins.map((w) => w.id));
+    const mergedWins = [
+      ...existing.wins,
+      ...entry.wins.filter((w) => !seenWinIds.has(w.id)),
+    ];
+    const mergedTags = Array.from(new Set([...existing.tags, ...entry.tags]));
+    const mergedVoices = Array.from(
+      new Set([...existing.voiceNoteIds, ...entry.voiceNoteIds])
+    );
+
+    byDate.set(entry.dateKey, {
+      ...existing,
+      id: preferredId,
+      prompt: existing.prompt || entry.prompt,
+      reflection: existing.reflection.trim() ? existing.reflection : entry.reflection,
+      wins: mergedWins,
+      tags: mergedTags,
+      voiceNoteIds: mergedVoices,
+      mood: existing.mood ?? entry.mood,
+      energy: existing.energy ?? entry.energy,
+      isSample: Boolean(existing.isSample && entry.isSample),
+    });
+  }
+
+  return Array.from(byDate.values()).sort((a, b) => b.dateKey.localeCompare(a.dateKey));
+}
+
+function sanitizeProfilePayload(profile: UserProfile): Record<string, unknown> {
+  // `plan` is intentionally omitted here because only HQ admin may change plan tiers
+  const safeName = (profile.name || "Friend").trim().slice(0, 80) || "Friend";
+  const safeSeed = (profile.avatarSeed || safeName || "Soren").trim().slice(0, 80) || "Soren";
+  return stripUndefined({
+    name: safeName,
+    avatarSeed: safeSeed,
+    birthDate:
+      profile.birthDate && /^\d{4}-\d{2}-\d{2}$/.test(profile.birthDate)
+        ? profile.birthDate
+        : null,
+    reminderEnabled: Boolean(profile.reminderEnabled),
+    reminderTime:
+      profile.reminderTime && /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(profile.reminderTime)
+        ? profile.reminderTime
+        : "20:30",
+    onboardingCompleted: Boolean(profile.onboardingCompleted),
+    proRequestedAt: profile.proRequestedAt || null,
+    proBillingCycle:
+      profile.proBillingCycle === "monthly" || profile.proBillingCycle === "yearly"
+        ? profile.proBillingCycle
+        : null,
+    customTags: (Array.isArray(profile.customTags) ? profile.customTags : [...DEFAULT_TAGS])
+      .filter((t) => typeof t === "string" && t.trim().length > 0)
+      .slice(0, 30),
+    installBannerDismissed: Boolean(profile.installBannerDismissed),
+    seeded: Boolean(profile.seeded),
+  });
+}
+
+function sanitizeEntryPayload(entry: JournalEntry): Record<string, unknown> {
+  const safeMood = entry.mood && VALID_MOODS.has(entry.mood) ? entry.mood : undefined;
+  const safeEnergy: EnergyLevel | undefined =
+    entry.energy === 1 || entry.energy === 2 || entry.energy === 3 ? entry.energy : undefined;
+
+  return stripUndefined({
+    id: entry.id.slice(0, 128),
+    dateKey: entry.dateKey,
+    prompt: (entry.prompt || "").slice(0, 300),
+    reflection: (entry.reflection || "").slice(0, 20000),
+    wins: (Array.isArray(entry.wins) ? entry.wins : []).slice(0, 100).map((w) =>
+      stripUndefined({
+        id: w.id,
+        text: w.text,
+        createdAt: w.createdAt,
+        tag: w.tag ? w.tag.slice(0, 60) : undefined,
+      })
+    ),
+    tags: (Array.isArray(entry.tags) ? entry.tags : []).slice(0, 20),
+    mood: safeMood,
+    energy: safeEnergy,
+    voiceNoteIds: (Array.isArray(entry.voiceNoteIds) ? entry.voiceNoteIds : []).slice(0, 30),
+    updatedAt: entry.updatedAt || new Date().toISOString(),
+    isSample: Boolean(entry.isSample),
+  });
+}
+
+function sanitizeGoalPayload(goal: Goal): Record<string, unknown> {
+  const targetCount = Math.max(
+    1,
+    Math.min(1_000_000_000_000, Number.isFinite(goal.targetCount) ? goal.targetCount : 1)
+  );
+  const currentCount = Math.max(
+    0,
+    Math.min(1_000_000_000_000, Number.isFinite(goal.currentCount) ? goal.currentCount : 0)
+  );
+  return stripUndefined({
+    id: goal.id.slice(0, 128),
+    title: (goal.title || "Goal").trim().slice(0, 200) || "Goal",
+    note: goal.note ? goal.note.slice(0, 500) : undefined,
+    category:
+      goal.category === "daily" || goal.category === "weekly" || goal.category === "milestone"
+        ? goal.category
+        : "milestone",
+    frequency:
+      goal.frequency === "daily" || goal.frequency === "weekly" || goal.frequency === "once"
+        ? goal.frequency
+        : "once",
+    trackingType:
+      goal.trackingType === "habit" ||
+      goal.trackingType === "money" ||
+      goal.trackingType === "count" ||
+      goal.trackingType === "percent"
+        ? goal.trackingType
+        : undefined,
+    currency: goal.currency ? goal.currency.slice(0, 8) : undefined,
+    unit: goal.unit ? goal.unit.slice(0, 24) : undefined,
+    targetCount,
+    currentCount,
+    completedDates: (Array.isArray(goal.completedDates) ? goal.completedDates : []).slice(0, 500),
+    deadline: goal.deadline ? goal.deadline.slice(0, 64) : undefined,
+    tag: goal.tag ? goal.tag.slice(0, 60) : undefined,
+    status:
+      goal.status === "active" || goal.status === "completed" || goal.status === "archived"
+        ? goal.status
+        : "active",
+    createdAt: goal.createdAt || new Date().toISOString(),
+    completedAt: goal.completedAt || undefined,
+    isSample: Boolean(goal.isSample),
+  });
+}
+
+function sanitizeVoicePayload(vn: VoiceNote): Record<string, unknown> {
+  const safeMime =
+    vn.mimeType && (vn.mimeType.startsWith("audio/") || vn.mimeType === "application/octet-stream")
+      ? vn.mimeType.slice(0, 100)
+      : "audio/wav";
+  return stripUndefined({
+    id: vn.id.slice(0, 128),
+    dateKey: vn.dateKey,
+    title: (vn.title || "Voice note").trim().slice(0, 200) || "Voice note",
+    durationSec: Math.max(0, Math.min(7200, Number.isFinite(vn.durationSec) ? vn.durationSec : 1)),
+    mimeType: safeMime,
+    createdAt: vn.createdAt || new Date().toISOString(),
+    transcript: vn.transcript ? vn.transcript.slice(0, 20000) : undefined,
+    waveform: (Array.isArray(vn.waveform) ? vn.waveform : [0.3, 0.5, 0.3]).slice(0, 128),
+    storagePath: vn.storagePath ? vn.storagePath.slice(0, 300) : undefined,
+    downloadUrl: vn.downloadUrl ? vn.downloadUrl.slice(0, 2000) : undefined,
+  });
+}
+
 async function getAuthHeaders(
   extra?: Record<string, string>
 ): Promise<Record<string, string> | null> {
@@ -63,23 +246,6 @@ async function getAuthHeaders(
 
 function getUserCacheKey(uid: string): string {
   return `keep27_user_cache_${uid}`;
-}
-
-function buildProfilePayload(profile: UserProfile): Record<string, unknown> {
-  // `plan` is intentionally omitted here because only HQ admin may change plan tiers
-  return stripUndefined({
-    name: profile.name,
-    avatarSeed: profile.avatarSeed,
-    birthDate: profile.birthDate || null,
-    reminderEnabled: Boolean(profile.reminderEnabled),
-    reminderTime: profile.reminderTime || "20:30",
-    onboardingCompleted: Boolean(profile.onboardingCompleted),
-    proRequestedAt: profile.proRequestedAt || null,
-    proBillingCycle: profile.proBillingCycle || null,
-    customTags: profile.customTags,
-    installBannerDismissed: profile.installBannerDismissed,
-    seeded: profile.seeded,
-  });
 }
 
 function parseProfileFromFirestore(
@@ -123,12 +289,12 @@ function parseProfileFromFirestore(
 }
 
 /**
- * Cloud-backed Firestore with:
- * - Deep-cleaned recursive payloads (never crashes on nested undefined fields like win.tag)
- * - Isolated per-document dirty-diff writes (one error never blocks other goals/entries)
- * - Real-time onSnapshot cross-device sync (phone <-> PC stays live automatically)
+ * Cloud-backed Firestore repository with:
+ * - Schema-safe payload sanitization + recursive deepClean for every doc
+ * - Isolated per-document dirty-diff writes (one error never blocks other docs)
+ * - Duplicate dateKey merging so tone, energy, wins, and notes never collide across devices
+ * - Real-time onSnapshot cross-device sync (guarded against echoing in-flight local writes)
  * - Private Vercel Blob Storage (/api/voice) for universal audio clips
- * - Per-user localStorage cache with automatic rescue of previously unsynced local entries/goals
  */
 export class FirestoreKeep27Repository implements Keep27Repository {
   private readonly uid: string;
@@ -137,6 +303,7 @@ export class FirestoreKeep27Repository implements Keep27Repository {
   private syncedGoals = new Map<string, string>();
   private syncedVoices = new Map<string, string>();
   private lastKnownState: Keep27State | null = null;
+  private activeSaves = 0;
 
   constructor(uid: string) {
     this.uid = uid;
@@ -163,24 +330,15 @@ export class FirestoreKeep27Repository implements Keep27Repository {
 
   private recordSyncedState(state: Keep27State): void {
     this.lastKnownState = state;
-    this.syncedProfileJson = JSON.stringify(buildProfilePayload(state.profile));
+    this.syncedProfileJson = JSON.stringify(sanitizeProfilePayload(state.profile));
     this.syncedEntries = new Map(
-      state.entries.map((e) => [
-        e.id,
-        JSON.stringify(stripUndefined(e as unknown as Record<string, unknown>)),
-      ])
+      state.entries.map((e) => [e.id, JSON.stringify(sanitizeEntryPayload(e))])
     );
     this.syncedGoals = new Map(
-      state.goals.map((g) => [
-        g.id,
-        JSON.stringify(stripUndefined(g as unknown as Record<string, unknown>)),
-      ])
+      state.goals.map((g) => [g.id, JSON.stringify(sanitizeGoalPayload(g))])
     );
     this.syncedVoices = new Map(
-      state.voiceNotes.map((v) => [
-        v.id,
-        JSON.stringify(stripUndefined(v as unknown as Record<string, unknown>)),
-      ])
+      state.voiceNotes.map((v) => [v.id, JSON.stringify(sanitizeVoicePayload(v))])
     );
   }
 
@@ -198,9 +356,9 @@ export class FirestoreKeep27Repository implements Keep27Repository {
         getDocs(collection(db, "users", this.uid, "voiceNotes")),
       ]);
 
-      const remoteEntries: JournalEntry[] = entriesSnap.docs
-        .map((d) => d.data() as JournalEntry)
-        .sort((a, b) => b.dateKey.localeCompare(a.dateKey));
+      const remoteEntries = mergeEntriesByDate(
+        entriesSnap.docs.map((d) => d.data() as JournalEntry)
+      );
       const remoteGoals: Goal[] = goalsSnap.docs
         .map((d) => d.data() as Goal)
         .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
@@ -217,10 +375,9 @@ export class FirestoreKeep27Repository implements Keep27Repository {
       );
 
       // Rescue any locally cached real entries/goals that failed to upload previously
-      // (only when remote collection is completely empty so intentional deletes never resurrect)
       const rescuedEntries =
         remoteEntries.length === 0 && cached?.entries?.length
-          ? cached.entries.filter((e) => !e.isSample)
+          ? mergeEntriesByDate(cached.entries.filter((e) => !e.isSample))
           : remoteEntries;
       const rescuedGoals =
         remoteGoals.length === 0 && cached?.goals?.length
@@ -233,7 +390,6 @@ export class FirestoreKeep27Repository implements Keep27Repository {
         goals: remoteGoals,
         voiceNotes: remoteVoices,
       };
-      // Record ONLY what is actually confirmed in Firestore so any rescued items immediately upload!
       this.recordSyncedState(remoteSnapshotState);
 
       const finalState: Keep27State = {
@@ -273,6 +429,7 @@ export class FirestoreKeep27Repository implements Keep27Repository {
 
     const emitIfReady = () => {
       if (
+        this.activeSaves > 0 ||
         !initialized.profile ||
         !initialized.entries ||
         !initialized.goals ||
@@ -309,9 +466,9 @@ export class FirestoreKeep27Repository implements Keep27Repository {
       collection(db, "users", this.uid, "entries"),
       (snap) => {
         if (snap.metadata.hasPendingWrites) return;
-        latestEntries = snap.docs
-          .map((d) => d.data() as JournalEntry)
-          .sort((a, b) => b.dateKey.localeCompare(a.dateKey));
+        latestEntries = mergeEntriesByDate(
+          snap.docs.map((d) => d.data() as JournalEntry)
+        );
         initialized.entries = true;
         emitIfReady();
       },
@@ -359,102 +516,107 @@ export class FirestoreKeep27Repository implements Keep27Repository {
     const db = getFirebaseDb();
     if (!db) return;
 
-    const tasks: Array<Promise<void>> = [];
+    this.activeSaves += 1;
+    try {
+      const tasks: Array<Promise<void>> = [];
 
-    const runIsolated = (label: string, fn: () => Promise<void>) => {
-      tasks.push(
-        (async () => {
-          try {
-            await fn();
-          } catch (err) {
-            console.error(`[keep27 sync] failed to write ${label}:`, err);
-          }
-        })()
-      );
-    };
-
-    // 1. Profile (write only if changed)
-    const profilePayload = buildProfilePayload(state.profile);
-    const profileJson = JSON.stringify(profilePayload);
-    if (profileJson !== this.syncedProfileJson) {
-      runIsolated("profile", async () => {
-        await setDoc(
-          doc(db, "users", this.uid),
-          { ...profilePayload, updatedAt: new Date().toISOString() },
-          { merge: true }
+      const runIsolated = (label: string, fn: () => Promise<void>) => {
+        tasks.push(
+          (async () => {
+            try {
+              await fn();
+            } catch (err) {
+              console.error(`[keep27 sync] failed to write ${label}:`, err);
+            }
+          })()
         );
-        this.syncedProfileJson = profileJson;
-      });
-    }
+      };
 
-    // 2. Entries (deep-cleaned, dirty-diff isolated writes & deletes)
-    const nextEntryIds = new Set<string>();
-    for (const entry of state.entries) {
-      nextEntryIds.add(entry.id);
-      const payload = stripUndefined(entry as unknown as Record<string, unknown>);
-      const json = JSON.stringify(payload);
-      if (this.syncedEntries.get(entry.id) !== json) {
-        runIsolated(`entry/${entry.id}`, async () => {
-          await setDoc(doc(db, "users", this.uid, "entries", entry.id), payload);
-          this.syncedEntries.set(entry.id, json);
+      // 1. Profile (write only if changed)
+      const profilePayload = sanitizeProfilePayload(state.profile);
+      const profileJson = JSON.stringify(profilePayload);
+      if (profileJson !== this.syncedProfileJson) {
+        runIsolated("profile", async () => {
+          await setDoc(
+            doc(db, "users", this.uid),
+            { ...profilePayload, updatedAt: new Date().toISOString() },
+            { merge: true }
+          );
+          this.syncedProfileJson = profileJson;
         });
       }
-    }
-    for (const oldId of Array.from(this.syncedEntries.keys())) {
-      if (!nextEntryIds.has(oldId)) {
-        runIsolated(`delete entry/${oldId}`, async () => {
-          await deleteDoc(doc(db, "users", this.uid, "entries", oldId));
-          this.syncedEntries.delete(oldId);
-        });
-      }
-    }
 
-    // 3. Goals (deep-cleaned, dirty-diff isolated writes & deletes)
-    const nextGoalIds = new Set<string>();
-    for (const goal of state.goals) {
-      nextGoalIds.add(goal.id);
-      const payload = stripUndefined(goal as unknown as Record<string, unknown>);
-      const json = JSON.stringify(payload);
-      if (this.syncedGoals.get(goal.id) !== json) {
-        runIsolated(`goal/${goal.id}`, async () => {
-          await setDoc(doc(db, "users", this.uid, "goals", goal.id), payload);
-          this.syncedGoals.set(goal.id, json);
-        });
+      // 2. Entries (tone, energy, wins, reflection, tags — sanitized & isolated)
+      const nextEntryIds = new Set<string>();
+      for (const entry of state.entries) {
+        nextEntryIds.add(entry.id);
+        const payload = sanitizeEntryPayload(entry);
+        const json = JSON.stringify(payload);
+        if (this.syncedEntries.get(entry.id) !== json) {
+          runIsolated(`entry/${entry.id}`, async () => {
+            await setDoc(doc(db, "users", this.uid, "entries", entry.id), payload);
+            this.syncedEntries.set(entry.id, json);
+          });
+        }
       }
-    }
-    for (const oldId of Array.from(this.syncedGoals.keys())) {
-      if (!nextGoalIds.has(oldId)) {
-        runIsolated(`delete goal/${oldId}`, async () => {
-          await deleteDoc(doc(db, "users", this.uid, "goals", oldId));
-          this.syncedGoals.delete(oldId);
-        });
+      for (const oldId of Array.from(this.syncedEntries.keys())) {
+        if (!nextEntryIds.has(oldId)) {
+          runIsolated(`delete entry/${oldId}`, async () => {
+            await deleteDoc(doc(db, "users", this.uid, "entries", oldId));
+            this.syncedEntries.delete(oldId);
+          });
+        }
       }
-    }
 
-    // 4. Voice notes (deep-cleaned, dirty-diff isolated writes & deletes)
-    const nextVoiceIds = new Set<string>();
-    for (const vn of state.voiceNotes) {
-      nextVoiceIds.add(vn.id);
-      const payload = stripUndefined(vn as unknown as Record<string, unknown>);
-      const json = JSON.stringify(payload);
-      if (this.syncedVoices.get(vn.id) !== json) {
-        runIsolated(`voiceNote/${vn.id}`, async () => {
-          await setDoc(doc(db, "users", this.uid, "voiceNotes", vn.id), payload);
-          this.syncedVoices.set(vn.id, json);
-        });
+      // 3. Goals (habits, money, count, percent — sanitized & isolated)
+      const nextGoalIds = new Set<string>();
+      for (const goal of state.goals) {
+        nextGoalIds.add(goal.id);
+        const payload = sanitizeGoalPayload(goal);
+        const json = JSON.stringify(payload);
+        if (this.syncedGoals.get(goal.id) !== json) {
+          runIsolated(`goal/${goal.id}`, async () => {
+            await setDoc(doc(db, "users", this.uid, "goals", goal.id), payload);
+            this.syncedGoals.set(goal.id, json);
+          });
+        }
       }
-    }
-    for (const oldId of Array.from(this.syncedVoices.keys())) {
-      if (!nextVoiceIds.has(oldId)) {
-        runIsolated(`delete voiceNote/${oldId}`, async () => {
-          await deleteDoc(doc(db, "users", this.uid, "voiceNotes", oldId));
-          this.syncedVoices.delete(oldId);
-        });
+      for (const oldId of Array.from(this.syncedGoals.keys())) {
+        if (!nextGoalIds.has(oldId)) {
+          runIsolated(`delete goal/${oldId}`, async () => {
+            await deleteDoc(doc(db, "users", this.uid, "goals", oldId));
+            this.syncedGoals.delete(oldId);
+          });
+        }
       }
-    }
 
-    if (tasks.length > 0) {
-      await Promise.all(tasks);
+      // 4. Voice notes (metadata + transcripts — sanitized & isolated)
+      const nextVoiceIds = new Set<string>();
+      for (const vn of state.voiceNotes) {
+        nextVoiceIds.add(vn.id);
+        const payload = sanitizeVoicePayload(vn);
+        const json = JSON.stringify(payload);
+        if (this.syncedVoices.get(vn.id) !== json) {
+          runIsolated(`voiceNote/${vn.id}`, async () => {
+            await setDoc(doc(db, "users", this.uid, "voiceNotes", vn.id), payload);
+            this.syncedVoices.set(vn.id, json);
+          });
+        }
+      }
+      for (const oldId of Array.from(this.syncedVoices.keys())) {
+        if (!nextVoiceIds.has(oldId)) {
+          runIsolated(`delete voiceNote/${oldId}`, async () => {
+            await deleteDoc(doc(db, "users", this.uid, "voiceNotes", oldId));
+            this.syncedVoices.delete(oldId);
+          });
+        }
+      }
+
+      if (tasks.length > 0) {
+        await Promise.all(tasks);
+      }
+    } finally {
+      this.activeSaves = Math.max(0, this.activeSaves - 1);
     }
   }
 

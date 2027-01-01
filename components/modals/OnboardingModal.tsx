@@ -15,9 +15,17 @@ import {
 } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { CustomDatePicker } from "@/components/ui/CustomDatePicker";
+import { MoodSelector } from "@/components/ui/MoodSelector";
 import { SpringButton } from "@/components/ui/SpringButton";
 import { VoiceRecorder } from "@/components/audio/VoiceRecorder";
-import type { GoalCategory, GoalFrequency, GoalTrackingType, UserProfile } from "@/lib/types";
+import type {
+  EnergyLevel,
+  GoalCategory,
+  GoalFrequency,
+  GoalTrackingType,
+  MoodLevel,
+  UserProfile,
+} from "@/lib/types";
 import {
   AVATAR_SEEDS,
   cn,
@@ -44,6 +52,8 @@ interface OnboardingModalProps {
     tag?: string;
   }) => void;
   onAddWin: (text: string) => void;
+  onSetMood?: (mood: MoodLevel) => void;
+  onSetEnergy?: (energy: EnergyLevel) => void;
   onSaveVoice: (payload: {
     dateKey: string;
     title: string;
@@ -78,6 +88,8 @@ export function OnboardingModal({
   onUpdateProfile,
   onAddGoal,
   onAddWin,
+  onSetMood,
+  onSetEnergy,
   onSaveVoice,
   onComplete,
 }: OnboardingModalProps) {
@@ -94,6 +106,8 @@ export function OnboardingModal({
     "milestone",
   ]);
   const [firstWin, setFirstWin] = useState("");
+  const [mood, setMood] = useState<MoodLevel | undefined>(undefined);
+  const [energy, setEnergy] = useState<EnergyLevel | undefined>(undefined);
   const [savedBasics, setSavedBasics] = useState(false);
   const initializedRef = useRef(false);
   const birthdayInfo = getBirthdayInfo(birthDate);
@@ -147,6 +161,12 @@ export function OnboardingModal({
 
     if (firstWin.trim()) {
       onAddWin(firstWin.trim());
+    }
+    if (mood) {
+      onSetMood?.(mood);
+    }
+    if (energy) {
+      onSetEnergy?.(energy);
     }
 
     setSavedBasics(true);
@@ -469,6 +489,15 @@ export function OnboardingModal({
                           </button>
                         );
                       })}
+                    </div>
+
+                    <div className="rounded-2xl border border-neutral-200/75 bg-[#FAFAFA] p-3.5">
+                      <MoodSelector
+                        mood={mood}
+                        energy={energy}
+                        onMoodChange={setMood}
+                        onEnergyChange={setEnergy}
+                      />
                     </div>
                   </motion.div>
                 )}
