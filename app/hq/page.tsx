@@ -716,7 +716,7 @@ export default function FounderHqPage() {
         }
         destructive={pendingPlanChange?.nextPlan === "free"}
         onCancel={() => setPendingPlanChange(null)}
-        onConfirm={() => void handleConfirmPlanChange()}
+        onConfirm={handleConfirmPlanChange}
       />
     </div>
   );

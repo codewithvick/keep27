@@ -1,10 +1,15 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { AlertCircle, Check, Mic, Pause, Play, RotateCcw, Square } from "lucide-react";
 import { SpringButton } from "@/components/ui/SpringButton";
 import { ensureUniversalAudioBlob } from "@/lib/audioFormat";
+import {
+  claimAudioPlayback,
+  pauseAllAudioPlayback,
+  releaseAudioPlayback,
+} from "@/lib/audioPlayback";
 import {
   MAX_DAILY_VOICE_NOTES,
   MAX_VOICE_DURATION_SEC,
@@ -102,6 +107,7 @@ export function VoiceRecorder({
   const rafRef = useRef<number | null>(null);
   const timerRef = useRef<number | null>(null);
   const recordedLevelsRef = useRef<number[]>([]);
+  const previewId = useId();
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const elapsedRef = useRef(0);
 
@@ -127,9 +133,10 @@ export function VoiceRecorder({
   useEffect(() => {
     return () => {
       cleanupHardware();
+      releaseAudioPlayback(previewId);
       if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
-  }, [cleanupHardware, previewUrl]);
+  }, [cleanupHardware, previewId, previewUrl]);
 
   const startVisualizerLoop = useCallback(() => {
     const analyser = analyserRef.current;
@@ -157,6 +164,7 @@ export function VoiceRecorder({
 
   const startRecording = async () => {
     if (limitReached) return;
+    pauseAllAudioPlayback();
     setErrorMsg(null);
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
       setErrorMsg("Audio recording is not supported in this browser.");
@@ -291,8 +299,18 @@ export function VoiceRecorder({
     if (previewPlaying) {
       audio.pause();
       setPreviewPlaying(false);
+      releaseAudioPlayback(previewId);
     } else {
-      void audio.play().then(() => setPreviewPlaying(true)).catch(() => {});
+      claimAudioPlayback(previewId, () => {
+        if (previewAudioRef.current && !previewAudioRef.current.paused) {
+          previewAudioRef.current.pause();
+        }
+        setPreviewPlaying(false);
+      });
+      void audio
+        .play()
+        .then(() => setPreviewPlaying(true))
+        .catch(() => releaseAudioPlayback(previewId));
     }
   };
 
@@ -452,7 +470,14 @@ export function VoiceRecorder({
                 ref={previewAudioRef}
                 src={previewUrl}
                 playsInline
-                onEnded={() => setPreviewPlaying(false)}
+                onPause={() => {
+                  setPreviewPlaying(false);
+                  releaseAudioPlayback(previewId);
+                }}
+                onEnded={() => {
+                  setPreviewPlaying(false);
+                  releaseAudioPlayback(previewId);
+                }}
                 className="hidden"
               />
               <SpringButton

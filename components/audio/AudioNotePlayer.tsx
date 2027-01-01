@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertCircle, Loader2, Pause, Play, RefreshCw, Trash2 } from "lucide-react";
 import { transcribeAudioBlob, type TranscribeProgress } from "@/lib/transcribe";
 import { ensureUniversalAudioBlob } from "@/lib/audioFormat";
+import { claimAudioPlayback, releaseAudioPlayback } from "@/lib/audioPlayback";
 import type { VoiceNote } from "@/lib/types";
 import { cn, formatDuration, formatTime } from "@/lib/utils";
 
@@ -39,9 +40,24 @@ export function AudioNotePlayer({
   const [progress, setProgress] = useState<TranscribeProgress | null>(null);
   const [transcribeError, setTranscribeError] = useState<string | null>(null);
 
+  const playerId = useId();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const blobRef = useRef<Blob | null>(null);
   const urlRef = useRef<string | null>(null);
+
+  const pauseSelf = useCallback(() => {
+    const el = audioRef.current;
+    if (el && !el.paused) {
+      el.pause();
+    }
+    setPlaying(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      releaseAudioPlayback(playerId);
+    };
+  }, [playerId]);
 
   // Preload audio blob in the background so tapping Play executes synchronously inside the user gesture on mobile
   useEffect(() => {
@@ -89,8 +105,12 @@ export function AudioNotePlayer({
     if (playing) {
       el.pause();
       setPlaying(false);
+      releaseAudioPlayback(playerId);
       return;
     }
+
+    // Pause any other playing voice note immediately before starting this one
+    claimAudioPlayback(playerId, pauseSelf);
 
     if (audioUrl) {
       try {
@@ -120,6 +140,7 @@ export function AudioNotePlayer({
             setAudioUrl(wavUrl);
             el.src = wavUrl;
             el.load();
+            claimAudioPlayback(playerId, pauseSelf);
             await el.play();
             setPlaying(true);
             return;
@@ -127,6 +148,7 @@ export function AudioNotePlayer({
             // Fall through silently if autoplay gate intervened
           }
         }
+        releaseAudioPlayback(playerId);
         return;
       }
     }
@@ -136,6 +158,7 @@ export function AudioNotePlayer({
     try {
       const blob = await loadBlob();
       if (!blob) {
+        releaseAudioPlayback(playerId);
         setPlayError(
           "Audio hasn't synced from the original device yet. Open keep27 there once to sync it."
         );
@@ -147,8 +170,9 @@ export function AudioNotePlayer({
       setAudioUrl(url);
       el.src = url;
       el.load();
+      claimAudioPlayback(playerId, pauseSelf);
       await el.play().then(() => setPlaying(true)).catch(() => {
-        // Audio is now loaded & ready without showing an annoying error banner
+        releaseAudioPlayback(playerId);
       });
     } finally {
       setPreloading(false);
@@ -217,9 +241,14 @@ export function AudioNotePlayer({
           if (Number.isFinite(d) && d > 0) setDuration(d);
         }}
         onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+        onPause={() => {
+          setPlaying(false);
+          releaseAudioPlayback(playerId);
+        }}
         onEnded={() => {
           setPlaying(false);
           setCurrentTime(0);
+          releaseAudioPlayback(playerId);
         }}
         className="hidden"
       />

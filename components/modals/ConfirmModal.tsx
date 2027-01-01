@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { Loader2 } from "lucide-react";
 import { SpringButton } from "@/components/ui/SpringButton";
 
 interface ConfirmModalProps {
@@ -9,33 +10,54 @@ interface ConfirmModalProps {
   title: string;
   description: string;
   confirmLabel?: string;
+  loadingLabel?: string;
   cancelLabel?: string;
   destructive?: boolean;
-  onConfirm: () => void;
+  onConfirm: () => void | Promise<void>;
   onCancel: () => void;
 }
 
 /**
  * Custom animated confirmation dialog replacing browser confirm().
+ * Automatically handles async confirmations with instant disabled + spinner feedback.
  */
 export function ConfirmModal({
   open,
   title,
   description,
   confirmLabel = "Confirm",
+  loadingLabel,
   cancelLabel = "Cancel",
   destructive = true,
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
+  const [busy, setBusy] = useState(false);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setBusy(false);
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCancel();
+      if (e.key === "Escape" && !busy) onCancel();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [open, onCancel]);
+  }, [open, busy, onCancel]);
+
+  const handleConfirm = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await onConfirm();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resolvedLoadingLabel =
+    loadingLabel || (destructive ? "Deleting..." : "Working...");
 
   return (
     <AnimatePresence>
@@ -52,7 +74,7 @@ export function ConfirmModal({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
-            onClick={onCancel}
+            onClick={busy ? undefined : onCancel}
             className="fixed inset-0 bg-neutral-950/30 backdrop-blur-[3px]"
           />
 
@@ -76,15 +98,29 @@ export function ConfirmModal({
               {description}
             </p>
             <div className="mt-5 flex items-center justify-end gap-2">
-              <SpringButton variant="secondary" size="sm" onClick={onCancel}>
+              <SpringButton
+                variant="secondary"
+                size="sm"
+                disabled={busy}
+                onClick={onCancel}
+              >
                 {cancelLabel}
               </SpringButton>
               <SpringButton
                 variant={destructive ? "danger" : "primary"}
                 size="sm"
-                onClick={onConfirm}
+                disabled={busy}
+                statusKey={busy ? "busy" : "idle"}
+                onClick={() => void handleConfirm()}
               >
-                {confirmLabel}
+                {busy ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.9} />
+                    {resolvedLoadingLabel}
+                  </>
+                ) : (
+                  confirmLabel
+                )}
               </SpringButton>
             </div>
           </motion.div>
