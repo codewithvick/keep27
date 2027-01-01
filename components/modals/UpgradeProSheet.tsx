@@ -1,11 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import { Check, CheckCircle2, Crown, Mic, ShieldCheck, Sparkles } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { SpringButton } from "@/components/ui/SpringButton";
 import type { BillingCycle, PlanTier } from "@/lib/types";
-import { cn } from "@/lib/utils";
 
 interface UpgradeProSheetProps {
   open: boolean;
@@ -39,10 +38,8 @@ export function UpgradeProSheet({
   onClose,
   plan = "free",
   proRequestedAt,
-  proBillingCycle,
   onRequestPro,
 }: UpgradeProSheetProps) {
-  const [cycle, setCycle] = useState<BillingCycle>(proBillingCycle || "yearly");
   const isPro = plan === "pro";
 
   return (
@@ -53,7 +50,7 @@ export function UpgradeProSheet({
       subtitle={
         isPro
           ? "Your Pro membership is active."
-          : "More room for your voice, stories, and yearly keepsakes."
+          : "Simple, calm pricing—unlimited voice notes and longer stories."
       }
     >
       <div className="space-y-4">
@@ -70,51 +67,17 @@ export function UpgradeProSheet({
                 Active
               </span>
             ) : (
-              <span className="text-[11px] text-neutral-400">Early supporter pricing</span>
+              <span className="text-[11px] text-neutral-400">Cancel anytime</span>
             )}
           </div>
 
           {!isPro && (
-            <>
-              {/* Billing cycle toggle */}
-              <div className="mt-4 grid grid-cols-2 gap-1 rounded-full border border-white/10 bg-white/[0.06] p-1">
-                {(
-                  [
-                    { id: "yearly", label: "Yearly · Save 25%" },
-                    { id: "monthly", label: "Monthly" },
-                  ] as const
-                ).map((item) => {
-                  const active = cycle === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setCycle(item.id)}
-                      style={
-                        active
-                          ? { backgroundColor: "#FFFFFF", color: "#111111" }
-                          : undefined
-                      }
-                      className={cn(
-                        "cursor-pointer rounded-full py-1.5 text-[12px] font-medium transition-colors",
-                        active ? "bg-white text-[#111111]" : "text-neutral-300 hover:text-white"
-                      )}
-                    >
-                      {item.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="mt-4 flex items-baseline gap-1.5">
-                <span className="text-[32px] leading-none font-semibold tracking-[-0.03em] tabular-nums text-white">
-                  {cycle === "yearly" ? "$3" : "$4"}
-                </span>
-                <span className="text-[13px] text-neutral-400">
-                  / month {cycle === "yearly" ? "· billed $36 yearly" : "· billed monthly"}
-                </span>
-              </div>
-            </>
+            <div className="mt-4 flex items-baseline gap-1.5">
+              <span className="text-[36px] leading-none font-semibold tracking-[-0.03em] tabular-nums text-white">
+                $1
+              </span>
+              <span className="text-[13px] text-neutral-400">/ month</span>
+            </div>
           )}
         </div>
 
@@ -146,7 +109,7 @@ export function UpgradeProSheet({
             Thank you for supporting keep27. Every Pro feature is unlocked on your account.
           </div>
         ) : proRequestedAt ? (
-          <div className="space-y-3 rounded-2xl border border-neutral-200/80 bg-[#FAFAFA] p-3.5">
+          <div className="rounded-2xl border border-neutral-200/80 bg-[#FAFAFA] p-3.5">
             <div className="flex items-start gap-2.5">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#111111]" strokeWidth={1.7} />
               <div>
@@ -154,31 +117,21 @@ export function UpgradeProSheet({
                   Pro upgrade request sent
                 </p>
                 <p className="mt-0.5 text-[12px] leading-relaxed text-neutral-500">
-                  You&apos;re on the priority activation list ({proBillingCycle || cycle} plan).
-                  Once activated, your unlimited voice notes unlock automatically.
+                  You&apos;re on the priority activation list ($1/month). Once activated, your
+                  unlimited voice notes and Pro badge unlock automatically.
                 </p>
               </div>
             </div>
-            {proBillingCycle !== cycle && (
-              <SpringButton
-                variant="secondary"
-                size="sm"
-                className="w-full"
-                onClick={() => onRequestPro(cycle)}
-              >
-                Switch preference to {cycle === "yearly" ? "Yearly ($36/yr)" : "Monthly ($4/mo)"}
-              </SpringButton>
-            )}
           </div>
         ) : (
           <div className="space-y-2">
             <SpringButton
               size="lg"
               className="w-full"
-              onClick={() => onRequestPro(cycle)}
+              onClick={() => onRequestPro("monthly")}
             >
               <Check className="h-4 w-4" strokeWidth={1.9} />
-              Request Pro upgrade ({cycle === "yearly" ? "$36/yr" : "$4/mo"})
+              Request Pro upgrade ($1/month)
             </SpringButton>
             <p className="text-center text-[11.5px] text-neutral-400">
               No card charged today—we&apos;ll notify you as soon as your Pro access is activated.

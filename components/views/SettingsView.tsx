@@ -499,7 +499,7 @@ export function SettingsView({ onBack }: SettingsViewProps) {
           </SpringButton>
           {!isPro && (
             <span className="text-[11.5px] tabular-nums text-neutral-400">
-              From $3/mo · Free stays forever
+              $1/mo · Free stays forever
             </span>
           )}
         </div>
