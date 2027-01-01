@@ -2,12 +2,13 @@
 
 import React, { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { BookOpen, Mic, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { BookOpen, Mic, Pencil, Plus, Sparkles, Trash2, Volume2, VolumeX } from "lucide-react";
 import { CustomDropdown } from "@/components/ui/CustomDropdown";
 import { SpringButton } from "@/components/ui/SpringButton";
 import { AudioNotePlayer } from "@/components/audio/AudioNotePlayer";
 import { ConfirmModal } from "@/components/modals/ConfirmModal";
 import { MarkdownLite } from "@/lib/markdown";
+import { speakText, stopSpeaking } from "@/lib/transcribe";
 import { useKeep27Store } from "@/lib/useKeep27Store";
 import { useToast } from "@/components/ui/ToastProvider";
 import type { JournalEntry, VoiceNote } from "@/lib/types";
@@ -28,6 +29,7 @@ export function JournalView({
     state,
     allTags,
     deleteJournalEntry,
+    updateVoiceNoteTranscript,
     deleteVoiceNote,
     getVoiceNoteBlob,
   } = useKeep27Store();
@@ -37,6 +39,24 @@ export function JournalView({
   const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
   const [entryToDelete, setEntryToDelete] = useState<JournalEntry | null>(null);
   const [voiceToDelete, setVoiceToDelete] = useState<VoiceNote | null>(null);
+  const [speakingEntryId, setSpeakingEntryId] = useState<string | null>(null);
+
+  const toggleSpeakEntry = (entry: JournalEntry) => {
+    if (speakingEntryId === entry.id) {
+      stopSpeaking();
+      setSpeakingEntryId(null);
+      return;
+    }
+    const textParts = [
+      entry.reflection,
+      entry.wins.length > 0 ? `Wins: ${entry.wins.map((w) => w.text).join(". ")}` : "",
+    ]
+      .filter(Boolean)
+      .join(". ");
+    if (!textParts.trim()) return;
+    const ok = speakText(textParts, () => setSpeakingEntryId(null));
+    if (ok) setSpeakingEntryId(entry.id);
+  };
 
   const tagOptions = useMemo(
     () => [
@@ -163,6 +183,21 @@ export function JournalView({
                       </div>
 
                       <div className="flex items-center gap-0.5">
+                        {(entry.reflection.trim() || entry.wins.length > 0) && (
+                          <button
+                            type="button"
+                            onClick={() => toggleSpeakEntry(entry)}
+                            aria-label={speakingEntryId === entry.id ? "Stop reading" : "Read entry aloud"}
+                            title={speakingEntryId === entry.id ? "Stop reading" : "Read aloud"}
+                            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-[#111111]"
+                          >
+                            {speakingEntryId === entry.id ? (
+                              <VolumeX className="h-3.5 w-3.5 text-[#111111]" strokeWidth={1.6} />
+                            ) : (
+                              <Volume2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                            )}
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => onRecordForDate(entry.dateKey)}
@@ -243,6 +278,10 @@ export function JournalView({
                             key={vn.id}
                             note={vn}
                             getBlob={getVoiceNoteBlob}
+                            onSaveTranscript={(id, text) => {
+                              updateVoiceNoteTranscript(id, text);
+                              showToast("Voice note transcribed");
+                            }}
                             onDelete={(note) => setVoiceToDelete(note)}
                           />
                         ))}

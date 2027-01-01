@@ -78,6 +78,7 @@ interface Keep27ContextValue {
   setTodayEnergy: (energy: EnergyLevel) => void;
 
   addVoiceNote: (input: AddVoiceNoteInput) => Promise<VoiceNote>;
+  updateVoiceNoteTranscript: (voiceNoteId: string, transcript: string) => void;
   deleteVoiceNote: (voiceNoteId: string) => Promise<void>;
   getVoiceNoteBlob: (voiceNoteId: string) => Promise<Blob | null>;
 
@@ -529,6 +530,16 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
     return note;
   }, []);
 
+  const updateVoiceNoteTranscript = useCallback((voiceNoteId: string, transcript: string) => {
+    const clean = transcript.trim();
+    setState((prev) => ({
+      ...prev,
+      voiceNotes: prev.voiceNotes.map((v) =>
+        v.id === voiceNoteId ? { ...v, transcript: clean || undefined } : v
+      ),
+    }));
+  }, []);
+
   const deleteVoiceNote = useCallback(async (voiceNoteId: string) => {
     let storagePath: string | undefined;
     setState((prev) => {
@@ -770,6 +781,7 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
       setTodayMood,
       setTodayEnergy,
       addVoiceNote,
+      updateVoiceNoteTranscript,
       deleteVoiceNote,
       getVoiceNoteBlob,
       addGoal,
@@ -801,6 +813,7 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
       setTodayMood,
       setTodayEnergy,
       addVoiceNote,
+      updateVoiceNoteTranscript,
       deleteVoiceNote,
       getVoiceNoteBlob,
       addGoal,

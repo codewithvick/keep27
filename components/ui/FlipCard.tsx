@@ -19,8 +19,8 @@ interface FlipCardProps {
 }
 
 /**
- * Interactive 3D spring flip card inspired by amicro.dev micro-interactions.
- * Supports tap/click and keyboard (Enter/Space) flipping with preserve-3d.
+ * Interactive 3D spring flip card with strict backface isolation
+ * so the hidden face never bleeds through or captures clicks.
  */
 export function FlipCard({
   front,
@@ -63,20 +63,27 @@ export function FlipCard({
         whileHover={{ y: -2 }}
         whileTap={{ scale: 0.99 }}
         transition={{
-          rotateY: { type: "spring", stiffness: 260, damping: 24, mass: 0.9 },
+          rotateY: { type: "spring", stiffness: 260, damping: 26, mass: 0.9 },
           y: { type: "spring", stiffness: 420, damping: 28 },
           scale: { type: "spring", stiffness: 500, damping: 32 },
         }}
+        style={{ transformStyle: "preserve-3d" }}
         className={cn(
-          "k27-preserve-3d relative w-full cursor-pointer select-none rounded-[24px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/25 focus-visible:ring-offset-2",
+          "relative w-full cursor-pointer select-none rounded-[24px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/25 focus-visible:ring-offset-2",
           minHeight
         )}
       >
         {/* Front Face */}
         <div
+          style={{
+            transform: "rotateY(0deg) translateZ(1px)",
+            backfaceVisibility: "hidden",
+            WebkitBackfaceVisibility: "hidden",
+          }}
           className={cn(
-            "k27-backface-hidden k27-card relative flex h-full w-full flex-col justify-between overflow-hidden rounded-[24px] p-5",
-            minHeight
+            "k27-card relative flex h-full w-full flex-col justify-between overflow-hidden rounded-[24px] p-5",
+            minHeight,
+            isFlipped ? "pointer-events-none" : "pointer-events-auto"
           )}
         >
           <div className="relative z-10 flex-1">{front}</div>
@@ -90,9 +97,14 @@ export function FlipCard({
 
         {/* Back Face */}
         <div
-          style={{ transform: "rotateY(180deg)" }}
+          style={{
+            transform: "rotateY(180deg) translateZ(1px)",
+            backfaceVisibility: "hidden",
+            WebkitBackfaceVisibility: "hidden",
+          }}
           className={cn(
-            "k27-backface-hidden absolute inset-0 flex h-full w-full flex-col justify-between overflow-hidden rounded-[24px] p-5",
+            "absolute inset-0 flex h-full w-full flex-col justify-between overflow-hidden rounded-[24px] p-5",
+            isFlipped ? "pointer-events-auto" : "pointer-events-none",
             darkBack
               ? "k27-dot-grid-dark border border-neutral-800 bg-[#111111] text-[#FAFAFA] shadow-[0_14px_34px_-12px_rgba(17,17,17,0.4)]"
               : "k27-card k27-dot-grid text-[#111111]"
