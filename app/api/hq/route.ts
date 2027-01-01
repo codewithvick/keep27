@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { list } from "@vercel/blob";
+import { getAudioStorageTelemetry } from "@/lib/audioStorage";
 import { HQ_ADMIN_EMAIL } from "@/lib/utils";
 
 async function verifyHqAdmin(req: NextRequest): Promise<boolean> {
@@ -41,67 +41,13 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const now = new Date();
-    const monthStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
-
-    let cursor: string | undefined;
-    let totalBlobs = 0;
-    let totalBytes = 0;
-    let uploadsThisMonth = 0;
-    const perUser: Record<string, { count: number; bytes: number }> = {};
-    const allBlobs: Array<{
-      pathname: string;
-      size: number;
-      uploadedAt: string;
-      uid: string;
-    }> = [];
-
-    // Page through up to 1,000 blobs for live telemetry
-    for (let page = 0; page < 5; page++) {
-      const res = await list({ prefix: "users/", limit: 200, cursor });
-      for (const blob of res.blobs) {
-        totalBlobs += 1;
-        totalBytes += blob.size;
-        const uploadedMs = new Date(blob.uploadedAt).getTime();
-        if (uploadedMs >= monthStart) {
-          uploadsThisMonth += 1;
-        }
-        const match = blob.pathname.match(/^users\/([^/]+)\/audio\//);
-        const uid = match?.[1] || "unknown";
-        if (!perUser[uid]) {
-          perUser[uid] = { count: 0, bytes: 0 };
-        }
-        perUser[uid].count += 1;
-        perUser[uid].bytes += blob.size;
-        allBlobs.push({
-          pathname: blob.pathname,
-          size: blob.size,
-          uploadedAt: new Date(blob.uploadedAt).toISOString(),
-          uid,
-        });
-      }
-      if (!res.hasMore || !res.cursor) break;
-      cursor = res.cursor;
-    }
-
-    const recentBlobs = allBlobs
-      .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))
-      .slice(0, 8);
-
-    return NextResponse.json({
-      storage: {
-        totalBlobs,
-        totalBytes,
-        quotaBytes: 1_073_741_824, // 1 GB Vercel Blob Hobby
-        uploadsThisMonth,
-        monthlyUploadQuota: 2000,
-        perUser,
-        recentBlobs,
-      },
-    });
+    const storage = await getAudioStorageTelemetry();
+    return NextResponse.json({ storage });
   } catch {
     return NextResponse.json({
       storage: {
+        provider: "vercel-blob",
+        storeLabel: "Audio Storage",
         totalBlobs: 0,
         totalBytes: 0,
         quotaBytes: 1_073_741_824,

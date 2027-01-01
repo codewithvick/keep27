@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { del, get, list, put } from "@vercel/blob";
+import {
+  countDailyAudioObjects,
+  deleteAudioObject,
+  getAudioObject,
+  putAudioObject,
+} from "@/lib/audioStorage";
 import { HQ_ADMIN_EMAIL, MAX_DAILY_VOICE_NOTES, PRO_DAILY_VOICE_NOTES } from "@/lib/utils";
 
 const MAX_AUDIO_BYTES = 4_500_000; // 4.5 MB ceiling
@@ -104,9 +109,12 @@ export async function POST(req: NextRequest) {
     const dailyCap = pro ? PRO_DAILY_VOICE_NOTES : MAX_DAILY_VOICE_NOTES;
     const dayPrefix = `users/${user.uid}/audio/voice_${dayMatch[1]}_`;
     try {
-      const existing = await list({ prefix: dayPrefix, limit: dailyCap + 1 });
-      const alreadyExists = existing.blobs.some((b) => b.pathname === pathname);
-      if (!alreadyExists && existing.blobs.length >= dailyCap) {
+      const { count, alreadyExists } = await countDailyAudioObjects(
+        dayPrefix,
+        pathname,
+        dailyCap
+      );
+      if (!alreadyExists && count >= dailyCap) {
         return NextResponse.json(
           { error: `Daily limit reached (${dailyCap} voice notes per day)` },
           { status: 429 }
@@ -118,15 +126,10 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const result = await put(pathname, arrayBuffer, {
-      access: "private",
-      contentType,
-      addRandomSuffix: false,
-      allowOverwrite: true,
-    });
-
+    const result = await putAudioObject(pathname, arrayBuffer, contentType);
     return NextResponse.json({
-      storagePath: result.pathname,
+      storagePath: result.storagePath,
+      provider: result.provider,
     });
   } catch {
     return NextResponse.json({ error: "Failed to store audio" }, { status: 500 });
@@ -146,15 +149,20 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const result = await get(pathname, { access: "private" });
-    if (!result || result.statusCode !== 200 || !result.stream) {
+    const audio = await getAudioObject(pathname);
+    if (!audio) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
-    return new NextResponse(result.stream, {
+    const responseBody =
+      audio.body instanceof Uint8Array
+        ? new Blob([new Uint8Array(audio.body)], { type: audio.contentType })
+        : audio.body;
+
+    return new NextResponse(responseBody, {
       status: 200,
       headers: {
-        "Content-Type": result.blob.contentType || "audio/webm",
+        "Content-Type": audio.contentType,
         "Cache-Control": "private, max-age=3600",
       },
     });
@@ -176,7 +184,7 @@ export async function DELETE(req: NextRequest) {
   }
 
   try {
-    await del(pathname);
+    await deleteAudioObject(pathname);
     return NextResponse.json({ deleted: true });
   } catch {
     return NextResponse.json({ deleted: false }, { status: 200 });

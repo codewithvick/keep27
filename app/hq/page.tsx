@@ -48,6 +48,8 @@ interface HqUserRow {
 }
 
 interface HqStorageTelemetry {
+  provider?: "cloudflare-r2" | "vercel-blob";
+  storeLabel?: string;
   totalBlobs: number;
   totalBytes: number;
   quotaBytes: number;
@@ -519,7 +521,7 @@ export default function FounderHqPage() {
               </h2>
             </div>
             <span className="text-[11.5px] tabular-nums text-neutral-400">
-              Private Blob Store · keep27-audio
+              {storage?.storeLabel || "Audio Storage"}
             </span>
           </div>
 
@@ -528,7 +530,8 @@ export default function FounderHqPage() {
               <div className="flex items-center justify-between text-[12px]">
                 <span className="font-medium text-neutral-600">Storage capacity</span>
                 <span className="font-semibold tabular-nums text-[#111111]">
-                  {formatBytes(storage?.totalBytes ?? 0)} / 1 GB
+                  {formatBytes(storage?.totalBytes ?? 0)} /{" "}
+                  {storage && storage.quotaBytes >= 10 * 1_073_741_824 ? "10 GB" : "1 GB"}
                 </span>
               </div>
               <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-neutral-200/80">
@@ -546,7 +549,8 @@ export default function FounderHqPage() {
               <div className="flex items-center justify-between text-[12px]">
                 <span className="font-medium text-neutral-600">Monthly uploads</span>
                 <span className="font-semibold tabular-nums text-[#111111]">
-                  {storage?.uploadsThisMonth ?? 0} / {storage?.monthlyUploadQuota ?? 2000}
+                  {(storage?.uploadsThisMonth ?? 0).toLocaleString()} /{" "}
+                  {(storage?.monthlyUploadQuota ?? 2000).toLocaleString()}
                 </span>
               </div>
               <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-neutral-200/80">
