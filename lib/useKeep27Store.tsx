@@ -538,7 +538,9 @@ export function Keep27Provider({ children }: { children: React.ReactNode }) {
   );
 
   const addVoiceNote = useCallback(async (input: AddVoiceNoteInput): Promise<VoiceNote> => {
-    const id = createId("voice");
+    const compactDate = input.dateKey.replace(/-/g, "");
+    const suffix = createId("v").replace(/^v_/, "");
+    const id = `voice_${compactDate}_${suffix}`;
     const uploaded = await repoRef.current.saveAudioBlob(id, input.blob, input.mimeType);
 
     const note: VoiceNote = {

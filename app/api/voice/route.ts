@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { del, get, put } from "@vercel/blob";
+import { del, get, list, put } from "@vercel/blob";
 
-const MAX_AUDIO_BYTES = 25 * 1024 * 1024; // 25 MB
+const MAX_AUDIO_BYTES = 4_500_000; // 4.5 MB ceiling
+const MAX_DAILY_UPLOADS = 3;
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]{3,80}$/;
 
 async function verifyFirebaseUser(req: NextRequest): Promise<string | null> {
@@ -55,6 +56,24 @@ export async function POST(req: NextRequest) {
   const arrayBuffer = await req.arrayBuffer();
   if (arrayBuffer.byteLength === 0 || arrayBuffer.byteLength > MAX_AUDIO_BYTES) {
     return NextResponse.json({ error: "Audio size out of bounds" }, { status: 413 });
+  }
+
+  // Enforce per-user daily upload cap (3 voice notes per day)
+  const dayMatch = voiceId?.match(/^voice_(\d{8})_/);
+  if (dayMatch) {
+    const dayPrefix = `users/${uid}/audio/voice_${dayMatch[1]}_`;
+    try {
+      const existing = await list({ prefix: dayPrefix, limit: MAX_DAILY_UPLOADS + 1 });
+      const alreadyExists = existing.blobs.some((b) => b.pathname === pathname);
+      if (!alreadyExists && existing.blobs.length >= MAX_DAILY_UPLOADS) {
+        return NextResponse.json(
+          { error: `Daily limit reached (${MAX_DAILY_UPLOADS} voice notes per day)` },
+          { status: 429 }
+        );
+      }
+    } catch {
+      // Allow upload if list check transiently fails
+    }
   }
 
   try {

@@ -28,7 +28,7 @@ export function AudioNotePlayer({
   compact = false,
 }: AudioNotePlayerProps) {
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [preloading, setPreloading] = useState(true);
   const [playing, setPlaying] = useState(false);
   const [playError, setPlayError] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
@@ -43,19 +43,27 @@ export function AudioNotePlayer({
   const blobRef = useRef<Blob | null>(null);
   const urlRef = useRef<string | null>(null);
 
-  // Preload audio blob in the background so tapping Play on mobile Safari fires synchronously inside the tap gesture
+  // Preload audio blob in the background so tapping Play executes synchronously inside the user gesture on mobile
   useEffect(() => {
     let cancelled = false;
+    setPreloading(true);
     getBlob(note.id)
       .then((blob) => {
-        if (cancelled || !blob) return;
+        if (cancelled) return;
+        if (!blob) {
+          setPreloading(false);
+          return;
+        }
         blobRef.current = blob;
         const url = URL.createObjectURL(blob);
         if (urlRef.current) URL.revokeObjectURL(urlRef.current);
         urlRef.current = url;
         setAudioUrl(url);
+        setPreloading(false);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setPreloading(false);
+      });
 
     return () => {
       cancelled = true;
@@ -89,9 +97,20 @@ export function AudioNotePlayer({
         await el.play();
         setPlaying(true);
         return;
-      } catch {
-        // Fallback: transcode downloaded blob to clean WAV on the fly if native codec failed
-        if (blobRef.current) {
+      } catch (err) {
+        const name = (err as { name?: string })?.name;
+        // AbortError happens transiently while seeking/loading; retry once silently
+        if (name === "AbortError") {
+          try {
+            await el.play();
+            setPlaying(true);
+            return;
+          } catch {
+            // Fall through below
+          }
+        }
+        // Fallback: transcode older non-WAV clip to clean WAV on the fly
+        if (blobRef.current && blobRef.current.type !== "audio/wav") {
           try {
             const converted = await ensureUniversalAudioBlob(blobRef.current, note.mimeType);
             blobRef.current = converted.blob;
@@ -105,20 +124,20 @@ export function AudioNotePlayer({
             setPlaying(true);
             return;
           } catch {
-            // Fall through to clear user message
+            // Fall through silently if autoplay gate intervened
           }
         }
-        setPlayError("This clip couldn't play on this device — try recording a new note.");
         return;
       }
     }
 
-    setLoading(true);
+    // Only reaches here if preload didn't find the audio yet
+    setPreloading(true);
     try {
       const blob = await loadBlob();
       if (!blob) {
         setPlayError(
-          "Audio hasn't synced from the device where it was recorded yet. Open keep27 there once to finish syncing."
+          "Audio hasn't synced from the original device yet. Open keep27 there once to sync it."
         );
         return;
       }
@@ -128,12 +147,11 @@ export function AudioNotePlayer({
       setAudioUrl(url);
       el.src = url;
       el.load();
-      await el.play();
-      setPlaying(true);
-    } catch {
-      setPlayError("Tap play once more to start playback.");
+      await el.play().then(() => setPlaying(true)).catch(() => {
+        // Audio is now loaded & ready without showing an annoying error banner
+      });
     } finally {
-      setLoading(false);
+      setPreloading(false);
     }
   };
 
@@ -189,12 +207,11 @@ export function AudioNotePlayer({
         compact ? "p-3" : "p-3.5"
       )}
     >
-      {/* Keep audio element mounted at all times so mobile Safari preserves the user tap gesture */}
       <audio
         ref={audioRef}
         src={audioUrl ?? undefined}
         playsInline
-        preload="metadata"
+        preload="auto"
         onLoadedMetadata={(e) => {
           const d = e.currentTarget.duration;
           if (Number.isFinite(d) && d > 0) setDuration(d);
@@ -212,11 +229,11 @@ export function AudioNotePlayer({
           type="button"
           whileTap={{ scale: 0.92 }}
           onClick={() => void ensureLoadedAndPlay()}
-          disabled={loading}
+          disabled={preloading && !audioUrl}
           aria-label={playing ? `Pause ${note.title}` : `Play ${note.title}`}
-          className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#111111] text-[#FAFAFA] transition-colors hover:bg-neutral-800 disabled:opacity-50"
+          className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#111111] text-[#FAFAFA] transition-colors hover:bg-neutral-800 disabled:opacity-55"
         >
-          {loading ? (
+          {preloading && !audioUrl ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.8} />
           ) : playing ? (
             <Pause className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
@@ -313,7 +330,7 @@ export function AudioNotePlayer({
         <div className="mt-1.5 flex items-center justify-between text-[11px] text-neutral-400">
           <span>
             Recorded · {formatTime(note.createdAt)}
-            {note.storagePath ? "" : " · Waiting to sync"}
+            {note.storagePath ? "" : " · Syncing"}
           </span>
           {!note.transcript && !transcribing && (
             <button

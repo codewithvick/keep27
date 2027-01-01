@@ -23,6 +23,7 @@ export default function AppWorkspacePage() {
   const router = useRouter();
   const { user, loading: authLoading, configured } = useAuth();
   const {
+    state,
     hydrated,
     todayKey,
     todayEntry,
@@ -159,6 +160,7 @@ export default function AppWorkspacePage() {
         open={voiceSheetOpen}
         onClose={() => setVoiceSheetOpen(false)}
         dateKey={voiceDateKey}
+        usedForDate={state.voiceNotes.filter((v) => v.dateKey === voiceDateKey).length}
         onSave={async (payload) => {
           await addVoiceNote(payload);
           showToast("Voice note saved");

@@ -23,6 +23,7 @@ import { useKeep27Store } from "@/lib/useKeep27Store";
 import { useToast } from "@/components/ui/ToastProvider";
 import type { AppTab, VoiceNote } from "@/lib/types";
 import {
+  MAX_DAILY_VOICE_NOTES,
   formatDuration,
   formatHeaderDate,
   formatTime,
@@ -341,12 +342,18 @@ export function TodayView({
               </h2>
             </div>
             <p className="mt-0.5 text-[12px] text-neutral-500">
-              Record a voice note, then tap <span className="font-semibold text-[#111111]">A→</span> to transcribe it.
+              {todayVoices.length >= MAX_DAILY_VOICE_NOTES
+                ? `All ${MAX_DAILY_VOICE_NOTES} daily voice notes used today.`
+                : `${MAX_DAILY_VOICE_NOTES - todayVoices.length} of ${MAX_DAILY_VOICE_NOTES} left today · tap A→ to transcribe.`}
             </p>
           </div>
-          <SpringButton size="sm" onClick={onOpenVoiceSheet}>
+          <SpringButton
+            size="sm"
+            onClick={onOpenVoiceSheet}
+            disabled={todayVoices.length >= MAX_DAILY_VOICE_NOTES}
+          >
             <Mic className="h-3.5 w-3.5" strokeWidth={1.65} />
-            Record
+            {todayVoices.length >= MAX_DAILY_VOICE_NOTES ? "Limit reached" : "Record"}
           </SpringButton>
         </div>
 

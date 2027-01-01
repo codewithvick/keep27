@@ -3,11 +3,13 @@
 import React from "react";
 import { BottomSheet } from "./BottomSheet";
 import { VoiceRecorder } from "@/components/audio/VoiceRecorder";
+import { MAX_DAILY_VOICE_NOTES } from "@/lib/utils";
 
 interface VoiceRecordSheetProps {
   open: boolean;
   onClose: () => void;
   dateKey: string;
+  usedForDate?: number;
   onSave: (payload: {
     dateKey: string;
     title: string;
@@ -23,6 +25,7 @@ export function VoiceRecordSheet({
   open,
   onClose,
   dateKey,
+  usedForDate = 0,
   onSave,
 }: VoiceRecordSheetProps) {
   return (
@@ -30,10 +33,12 @@ export function VoiceRecordSheet({
       open={open}
       onClose={onClose}
       title="Voice journal"
-      subtitle="Talk through what you did today. Stored privately on your device."
+      subtitle={`Up to ${MAX_DAILY_VOICE_NOTES} voice notes per day (max 2 min each).`}
     >
       <VoiceRecorder
         dateKey={dateKey}
+        usedForDate={usedForDate}
+        maxPerDay={MAX_DAILY_VOICE_NOTES}
         onCancel={onClose}
         onSave={async (payload) => {
           await onSave(payload);

@@ -5,7 +5,7 @@ import { motion } from "motion/react";
 import { AlertCircle, Check, Mic, Pause, Play, RotateCcw, Square } from "lucide-react";
 import { SpringButton } from "@/components/ui/SpringButton";
 import { ensureUniversalAudioBlob } from "@/lib/audioFormat";
-import { formatDuration } from "@/lib/utils";
+import { MAX_DAILY_VOICE_NOTES, MAX_VOICE_DURATION_SEC, formatDuration } from "@/lib/utils";
 
 interface SpeechRecognitionEventLike {
   resultIndex: number;
@@ -27,6 +27,8 @@ interface SpeechRecognitionLike {
 
 interface VoiceRecorderProps {
   dateKey: string;
+  usedForDate?: number;
+  maxPerDay?: number;
   onSave: (payload: {
     dateKey: string;
     title: string;
@@ -73,7 +75,15 @@ function downsampleWaveform(samples: number[], bars: number = 32): number[] {
   return result;
 }
 
-export function VoiceRecorder({ dateKey, onSave, onCancel }: VoiceRecorderProps) {
+export function VoiceRecorder({
+  dateKey,
+  usedForDate = 0,
+  maxPerDay = MAX_DAILY_VOICE_NOTES,
+  onSave,
+  onCancel,
+}: VoiceRecorderProps) {
+  const remainingToday = Math.max(0, maxPerDay - usedForDate);
+  const limitReached = remainingToday <= 0;
   const [phase, setPhase] = useState<"idle" | "recording" | "paused" | "review">("idle");
   const [elapsedSec, setElapsedSec] = useState(0);
   const [liveBars, setLiveBars] = useState<number[]>(() => Array(28).fill(0.14));
@@ -257,6 +267,12 @@ export function VoiceRecorder({ dateKey, onSave, onCancel }: VoiceRecorderProps)
       timerRef.current = window.setInterval(() => {
         elapsedRef.current += 1;
         setElapsedSec(elapsedRef.current);
+        if (elapsedRef.current >= MAX_VOICE_DURATION_SEC) {
+          const activeRec = mediaRecorderRef.current;
+          if (activeRec && activeRec.state !== "inactive") {
+            activeRec.stop();
+          }
+        }
       }, 1000);
     } catch {
       cleanupHardware();
@@ -286,6 +302,12 @@ export function VoiceRecorder({ dateKey, onSave, onCancel }: VoiceRecorderProps)
       timerRef.current = window.setInterval(() => {
         elapsedRef.current += 1;
         setElapsedSec(elapsedRef.current);
+        if (elapsedRef.current >= MAX_VOICE_DURATION_SEC) {
+          const activeRec = mediaRecorderRef.current;
+          if (activeRec && activeRec.state !== "inactive") {
+            activeRec.stop();
+          }
+        }
       }, 1000);
       setPhase("recording");
     }
@@ -382,6 +404,11 @@ export function VoiceRecorder({ dateKey, onSave, onCancel }: VoiceRecorderProps)
         <p className="text-[32px] font-semibold tracking-[-0.03em] tabular-nums text-[#111111]">
           {formatDuration(elapsedSec)}
         </p>
+        <p className="mt-1 text-center text-[11.5px] tabular-nums text-neutral-400">
+          {limitReached && phase === "idle"
+            ? `${maxPerDay}/${maxPerDay} free voice notes used today · Unlimited with keep27 Pro (coming soon)`
+            : `${remainingToday} of ${maxPerDay} free voice notes left today · max ${formatDuration(MAX_VOICE_DURATION_SEC)}`}
+        </p>
 
         {/* Minimalist 28-bar waveform */}
         <div
@@ -406,12 +433,13 @@ export function VoiceRecorder({ dateKey, onSave, onCancel }: VoiceRecorderProps)
           {phase === "idle" && (
             <motion.button
               type="button"
-              whileTap={{ scale: 0.94 }}
+              disabled={limitReached}
+              whileTap={limitReached ? undefined : { scale: 0.94 }}
               onClick={startRecording}
-              className="inline-flex h-12 items-center gap-2.5 rounded-full bg-[#111111] px-6 text-[13.5px] font-medium text-[#FAFAFA] shadow-[0_6px_18px_rgba(17,17,17,0.16)] transition-colors hover:bg-neutral-800"
+              className="inline-flex h-12 cursor-pointer items-center gap-2.5 rounded-full bg-[#111111] px-6 text-[13.5px] font-medium text-[#FAFAFA] shadow-[0_6px_18px_rgba(17,17,17,0.16)] transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Mic className="h-4 w-4" strokeWidth={1.6} />
-              Start recording
+              {limitReached ? "Daily limit reached" : "Start recording"}
             </motion.button>
           )}
 
