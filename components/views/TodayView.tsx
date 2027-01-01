@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { AnimatedCheckbox } from "@/components/ui/AnimatedCheckbox";
+import { FlipCard } from "@/components/ui/FlipCard";
 import { MoodSelector } from "@/components/ui/MoodSelector";
 import { SpringButton } from "@/components/ui/SpringButton";
 import { AudioNotePlayer } from "@/components/audio/AudioNotePlayer";
@@ -178,38 +179,77 @@ export function TodayView({
         </motion.section>
       )}
 
-      {/* Clean, grounded Daily Prompt Card (never flips unexpectedly) */}
-      <section className="k27-card rounded-[22px] p-4">
-        <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-neutral-400">
-            <BookOpen className="h-3.5 w-3.5 text-[#111111]" strokeWidth={1.6} />
-            Daily reflection
-          </span>
-          <SpringButton variant="soft" size="xs" onClick={onOpenJournalSheet}>
-            {todayEntry?.reflection ? "Edit note" : "Write"}
-          </SpringButton>
-        </div>
+      {/* Interactive Daily Reflection ↔ Today so far Flip Card */}
+      <FlipCard
+        minHeight="min-h-[180px]"
+        frontHint="Today so far"
+        backHint="Daily prompt"
+        ariaLabel="Flip between daily reflection prompt and today's summary"
+        front={
+          <div className="flex h-full flex-col justify-between">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-neutral-400">
+                <BookOpen className="h-3.5 w-3.5 text-[#111111]" strokeWidth={1.6} />
+                Daily reflection
+              </span>
+              <SpringButton
+                variant="soft"
+                size="xs"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenJournalSheet();
+                }}
+              >
+                {todayEntry?.reflection ? "Edit note" : "Write"}
+              </SpringButton>
+            </div>
+            <p className="mt-3 text-[16px] leading-snug font-medium tracking-[-0.02em] text-[#111111]">
+              &ldquo;{activePrompt}&rdquo;
+            </p>
+          </div>
+        }
+        back={
+          <div className="flex h-full flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.07em] text-neutral-400">
+                Today so far
+              </span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onNavigate("recap");
+                }}
+                className="inline-flex cursor-pointer items-center gap-1 text-[11.5px] font-medium text-neutral-300 hover:text-white"
+              >
+                Full recap
+                <ArrowRight className="h-3 w-3" strokeWidth={1.7} />
+              </button>
+            </div>
 
-        <p className="mt-2.5 text-[16px] leading-snug font-medium tracking-[-0.02em] text-[#111111]">
-          &ldquo;{activePrompt}&rdquo;
-        </p>
-
-        <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-neutral-100 pt-2.5 text-[11.5px] tabular-nums text-neutral-400">
-          <span>
-            {todayWins.length} {todayWins.length === 1 ? "win" : "wins"} · {completedTodayCount}/
-            {activeGoals.length} goals
-            {todayVoices.length > 0 ? ` · ${formatDuration(todayVoiceSeconds)} voice` : ""}
-          </span>
-          <button
-            type="button"
-            onClick={() => onNavigate("recap")}
-            className="inline-flex cursor-pointer items-center gap-1 font-medium text-neutral-600 hover:text-[#111111]"
-          >
-            Recap
-            <ArrowRight className="h-3 w-3" strokeWidth={1.6} />
-          </button>
-        </div>
-      </section>
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-2.5">
+                <p className="text-[20px] font-semibold tabular-nums text-white">
+                  {todayWins.length}
+                </p>
+                <p className="text-[10.5px] text-neutral-400">Wins</p>
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-2.5">
+                <p className="text-[20px] font-semibold tabular-nums text-white">
+                  {completedTodayCount}/{activeGoals.length}
+                </p>
+                <p className="text-[10.5px] text-neutral-400">Goals</p>
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-2.5">
+                <p className="text-[20px] font-semibold tabular-nums text-white">
+                  {todayVoices.length > 0 ? formatDuration(todayVoiceSeconds) : "0:00"}
+                </p>
+                <p className="text-[10.5px] text-neutral-400">Voice</p>
+              </div>
+            </div>
+          </div>
+        }
+      />
 
       {/* Today's Wins quick-capture card */}
       <section className="k27-card rounded-[22px] p-4">

@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { motion } from "motion/react";
-import { RotateCw } from "lucide-react";
+import { FlipHorizontal2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface FlipCardProps {
@@ -20,7 +20,7 @@ interface FlipCardProps {
 
 /**
  * Interactive 3D spring flip card with strict backface isolation
- * so the hidden face never bleeds through or captures clicks.
+ * and a clear FlipHorizontal2 icon (never looks like refresh).
  */
 export function FlipCard({
   front,
@@ -30,7 +30,7 @@ export function FlipCard({
   flipped: controlledFlipped,
   onFlipChange,
   frontHint = "Flip",
-  backHint = "Front",
+  backHint = "Flip back",
   darkBack = true,
   ariaLabel = "Interactive flip card",
 }: FlipCardProps) {
@@ -60,11 +60,9 @@ export function FlipCard({
           }
         }}
         animate={{ rotateY: isFlipped ? 180 : 0 }}
-        whileHover={{ y: -2 }}
         whileTap={{ scale: 0.99 }}
         transition={{
           rotateY: { type: "spring", stiffness: 260, damping: 26, mass: 0.9 },
-          y: { type: "spring", stiffness: 420, damping: 28 },
           scale: { type: "spring", stiffness: 500, damping: 32 },
         }}
         style={{ transformStyle: "preserve-3d" }}
@@ -74,7 +72,10 @@ export function FlipCard({
         )}
       >
         {/* Front Face */}
-        <div
+        <motion.div
+          initial={false}
+          animate={{ opacity: isFlipped ? 0 : 1 }}
+          transition={{ duration: 0.14 }}
           style={{
             transform: "rotateY(0deg) translateZ(1px)",
             backfaceVisibility: "hidden",
@@ -88,15 +89,18 @@ export function FlipCard({
         >
           <div className="relative z-10 flex-1">{front}</div>
           <div className="relative z-10 mt-3 flex items-center justify-end">
-            <span className="inline-flex items-center gap-1 rounded-full border border-neutral-200/80 bg-[#FAFAFA] px-2.5 py-1 text-[10.5px] font-medium text-neutral-500">
-              <RotateCw className="h-2.5 w-2.5" strokeWidth={1.7} />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200/80 bg-[#FAFAFA] px-2.5 py-1 text-[11px] font-medium text-neutral-500">
+              <FlipHorizontal2 className="h-3 w-3" strokeWidth={1.65} />
               {frontHint}
             </span>
           </div>
-        </div>
+        </motion.div>
 
         {/* Back Face */}
-        <div
+        <motion.div
+          initial={false}
+          animate={{ opacity: isFlipped ? 1 : 0 }}
+          transition={{ duration: 0.14 }}
           style={{
             transform: "rotateY(180deg) translateZ(1px)",
             backfaceVisibility: "hidden",
@@ -114,17 +118,17 @@ export function FlipCard({
           <div className="relative z-10 mt-3 flex items-center justify-end">
             <span
               className={cn(
-                "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-medium",
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium",
                 darkBack
                   ? "border-white/15 bg-white/10 text-neutral-300"
                   : "border-neutral-200/80 bg-white text-neutral-500"
               )}
             >
-              <RotateCw className="h-2.5 w-2.5" strokeWidth={1.7} />
+              <FlipHorizontal2 className="h-3 w-3" strokeWidth={1.65} />
               {backHint}
             </span>
           </div>
-        </div>
+        </motion.div>
       </motion.div>
     </div>
   );
