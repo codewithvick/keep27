@@ -279,18 +279,43 @@ export function SettingsView({ onBack }: SettingsViewProps) {
       {/* Identity, Birthday & Avatar Switcher */}
       <section className="k27-card rounded-[22px] p-4">
         <div className="flex items-center gap-3.5">
-          <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-neutral-200/80 bg-[#F4F4F5]">
-            <img
-              src={getDiceBearUrl(seedInput || state.profile.avatarSeed)}
-              alt="Profile avatar"
-              className="h-full w-full object-cover"
-            />
+          <div
+            className={cn(
+              "relative h-16 w-16 shrink-0 rounded-2xl",
+              isPro && "ring-[1.75px] ring-[#111111] ring-offset-[2px] ring-offset-white"
+            )}
+          >
+            <div className="h-full w-full overflow-hidden rounded-2xl border border-neutral-200/80 bg-[#F4F4F5]">
+              <img
+                src={getDiceBearUrl(seedInput || state.profile.avatarSeed)}
+                alt="Profile avatar"
+                className="h-full w-full object-cover"
+              />
+            </div>
+            {isPro && (
+              <span
+                aria-label="keep27 Pro member"
+                style={{ backgroundColor: "#111111", color: "#FAFAFA" }}
+                className="absolute -right-1.5 -bottom-1.5 flex h-5.5 w-5.5 items-center justify-center rounded-full border-2 border-white bg-[#111111] text-white shadow-[0_3px_8px_rgba(17,17,17,0.28)]"
+              >
+                <Crown className="h-3 w-3" strokeWidth={2.1} />
+              </span>
+            )}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               <h2 className="truncate text-[15px] font-semibold tracking-[-0.02em] text-[#111111]">
                 {state.profile.name}
               </h2>
+              {isPro && (
+                <span
+                  style={{ backgroundColor: "#111111", color: "#FAFAFA" }}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#111111] px-2 py-0.5 text-[10.5px] font-semibold text-white"
+                >
+                  <Crown className="h-2.5 w-2.5" strokeWidth={2} />
+                  Pro
+                </span>
+              )}
               {birthday.valid && birthday.age !== undefined && (
                 <span className="shrink-0 rounded-full border border-neutral-200/80 bg-[#FAFAFA] px-2 py-0.5 text-[11px] font-medium tabular-nums text-neutral-600">
                   Age {birthday.age}

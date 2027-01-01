@@ -6,6 +6,7 @@ import {
   ArrowRight,
   BookOpen,
   Cake,
+  Crown,
   Flame,
   Mic,
   Plus,
@@ -25,6 +26,7 @@ import type { AppTab, VoiceNote } from "@/lib/types";
 import {
   MAX_DAILY_VOICE_NOTES,
   PRO_DAILY_VOICE_NOTES,
+  cn,
   formatDuration,
   formatHeaderDate,
   formatTime,
@@ -143,14 +145,29 @@ export function TodayView({
             type="button"
             whileTap={{ scale: 0.94 }}
             onClick={() => onNavigate("settings")}
-            aria-label="Open profile and settings"
-            className="h-8.5 w-8.5 cursor-pointer overflow-hidden rounded-full border border-neutral-200/90 bg-[#F4F4F5] shadow-[0_1px_2px_rgba(0,0,0,0.04)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/20"
+            aria-label={isPro ? "Open keep27 Pro profile and settings" : "Open profile and settings"}
+            title={isPro ? "keep27 Pro member" : "Profile & Settings"}
+            className={cn(
+              "relative h-8.5 w-8.5 cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/20",
+              isPro && "ring-[1.75px] ring-[#111111] ring-offset-[2px] ring-offset-[#FAFAFA]"
+            )}
           >
-            <img
-              src={getDiceBearUrl(state.profile.avatarSeed)}
-              alt={`${state.profile.name} avatar`}
-              className="h-full w-full object-cover"
-            />
+            <span className="block h-full w-full overflow-hidden rounded-full border border-neutral-200/90 bg-[#F4F4F5] shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+              <img
+                src={getDiceBearUrl(state.profile.avatarSeed)}
+                alt={`${state.profile.name} avatar`}
+                className="h-full w-full object-cover"
+              />
+            </span>
+            {isPro && (
+              <span
+                aria-label="Pro member"
+                style={{ backgroundColor: "#111111", color: "#FAFAFA" }}
+                className="absolute -right-1 -bottom-1 flex h-4 w-4 items-center justify-center rounded-full border-[1.5px] border-[#FAFAFA] bg-[#111111] text-white shadow-[0_2px_6px_rgba(17,17,17,0.28)]"
+              >
+                <Crown className="h-2.5 w-2.5" strokeWidth={2.2} />
+              </span>
+            )}
           </motion.button>
         </div>
       </header>
